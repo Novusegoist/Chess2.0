@@ -231,6 +231,11 @@
   (лучшая серия задач дня), `AshCrown_Kings` (повержено королей). Игра создаёт их сама при первом обращении;
   для своего AppID их лучше заранее завести в Steamworks (Stats & Achievements → Leaderboards) с теми же именами,
   сортировка по убыванию, тип «Numeric».
+- Достижения Steam: все 19 достижений игры дублируются в Steam (`SteamAchievements.cs`, имена `ACH_…`).
+  Их нужно завести в Steamworks для своего AppID по таблице `Tools/Steam/achievements.md` (иконки — `Tools/Steam/icons`,
+  создаёт `Tools/Steam/make_achievements.py`). На тестовом AppID 480 их нет.
+- **Свой AppID** выдаёт Valve после регистрации в Steamworks (Steam Direct, 100 $ за игру, возвращаются после
+  1000 $ продаж); выпуск — не раньше 30 дней после оплаты и 2 недель страницы «Скоро выйдет».
 
 ## Платформы
 
@@ -337,6 +342,8 @@ dotnet run --project Tools/CoreTests -c Release -- arena 10
 ```
 
 ## Последние изменения
+
+- Достижения Steam: открытые в игре достижения открываются и в Steam (ПК); таблица и иконки для Steamworks.
 
 - Обновление ПК-версии: проверка релиза на GitHub, на Windows — скачать и установить из игры, на Mac — страница релиза.
 

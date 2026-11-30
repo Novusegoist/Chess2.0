@@ -145,6 +145,7 @@ public class MenuManager : MonoBehaviour
         if (steam != null && steam.Ready)
         {
             SteamLeaderboards.SyncAll(); // то, что набрано до запуска Steam или без него
+            SteamAchievements.SyncAll();
             steam.InviteAccepted += JoinSteamLobby;
             // Игру запустили из приглашения друга в Steam.
             if (steam.TryTakePendingInvite(out ulong lobby))

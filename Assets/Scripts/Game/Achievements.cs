@@ -6,7 +6,7 @@ using UnityEngine.UI;
 /// <summary>
 /// Достижения: список, сохранение (PlayerPrefs — одинаково на ПК, Android и iOS)
 /// и всплывающее уведомление «Достижение открыто». Проверки событий — в GameManager.
-/// Позже сюда же можно подключить достижения Steam, Google Play и Game Center.
+/// На ПК они дублируются в Steam (SteamAchievements). Позже — Google Play и Game Center.
 /// </summary>
 public static class Achievements
 {
@@ -67,6 +67,7 @@ public static class Achievements
         PlayerPrefs.SetInt(Prefix + id, 1);
         PlayerPrefs.Save();
         AchievementToast.Show(def);
+        SteamAchievements.Report(id); // только ПК со Steam
     }
 
     /// <summary>Накопительный счётчик (например, убранные призраки).</summary>
