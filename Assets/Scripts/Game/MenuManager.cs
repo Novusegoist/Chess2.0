@@ -132,6 +132,7 @@ public class MenuManager : MonoBehaviour
         UiKit.EnsureEventSystem();
         BuildUi();
         Show(Screen.Main);
+        MobileAchievements.Init(); // телефон: вход в Game Center / Google Play Games
         if (UpdateChecker.Supported && AppSettings.CheckUpdates)
             StartCoroutine(UpdateChecker.Check(ShowUpdate));
         if (sReopenOptions)

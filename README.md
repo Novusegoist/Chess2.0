@@ -343,6 +343,9 @@ dotnet run --project Tools/CoreTests -c Release -- arena 10
 
 ## Последние изменения
 
+- Достижения на телефонах: Game Center (iOS) через Social API; Google Play Games (Android) подготовлен —
+  включается плагином и ID из Play Console. Таблицы и иконки — `Tools/Mobile`.
+
 - Достижения Steam: открытые в игре достижения открываются и в Steam (ПК); таблица и иконки для Steamworks.
 
 - Обновление ПК-версии: проверка релиза на GitHub, на Windows — скачать и установить из игры, на Mac — страница релиза.
