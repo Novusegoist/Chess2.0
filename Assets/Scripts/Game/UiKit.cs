@@ -204,12 +204,16 @@ public static class UiKit
     }
 
     /// <summary>Строка настроек: подпись слева, элемент управления справа. Возвращает место под элемент.</summary>
+    /// <summary>Во сколько раз крупнее строки настроек на телефоне (там экран высокий, а пальцу нужны кнопки больше).</summary>
+    public static float RowScale => Platform.Portrait ? 1.3f : 1f;
+
     public static RectTransform CreateSettingRow(Transform parent, string label, float height = 58f)
     {
         var row = CreateUi("Row " + label, parent);
-        row.sizeDelta = new Vector2(Wide(1000), height);
+        row.sizeDelta = new Vector2(Wide(1000), height * RowScale);
 
-        var text = CreateText("Label", row, label, 30, TextLight, TextAnchor.MiddleRight);
+        var text = CreateText("Label", row, label, Mathf.RoundToInt(30 * RowScale), TextLight, TextAnchor.MiddleRight);
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
         var trt = (RectTransform)text.transform;
         trt.anchorMin = new Vector2(0, 0);
         trt.anchorMax = new Vector2(0.5f, 1);
@@ -227,17 +231,18 @@ public static class UiKit
     /// <summary>Переключатель «&lt; значение &gt;». step(-1) / step(+1) — листать варианты.</summary>
     public static Text CreateSelector(RectTransform slot, Action<int> step)
     {
-        var left = CreatePlateButton(slot, "<", new Vector2(56, 52), () => step(-1), 34);
-        Place((RectTransform)left.transform, new Vector2(0, 0.5f), new Vector2(28, 0));
+        float k = RowScale, b = 56 * k; // кнопки «<» и «>»: на телефоне крупнее
+        var left = CreatePlateButton(slot, "<", new Vector2(b, 52 * k), () => step(-1), Mathf.RoundToInt(34 * k));
+        Place((RectTransform)left.transform, new Vector2(0, 0.5f), new Vector2(b / 2, 0));
 
-        var value = CreateText("Value", slot, "", 30, TextLight);
+        var value = CreateText("Value", slot, "", Mathf.RoundToInt(30 * k), TextLight);
         var vrt = (RectTransform)value.transform;
         vrt.anchorMin = vrt.anchorMax = new Vector2(0, 0.5f);
-        vrt.sizeDelta = new Vector2(300, 52);
-        vrt.anchoredPosition = new Vector2(56 + 150 + 8, 0);
+        vrt.sizeDelta = new Vector2(300, 52 * k);
+        vrt.anchoredPosition = new Vector2(b + 150 + 8, 0);
 
-        var right = CreatePlateButton(slot, ">", new Vector2(56, 52), () => step(+1), 34);
-        Place((RectTransform)right.transform, new Vector2(0, 0.5f), new Vector2(56 + 300 + 16 + 28, 0));
+        var right = CreatePlateButton(slot, ">", new Vector2(b, 52 * k), () => step(+1), Mathf.RoundToInt(34 * k));
+        Place((RectTransform)right.transform, new Vector2(0, 0.5f), new Vector2(b + 300 + 16 + b / 2, 0));
         return value;
     }
 
@@ -247,7 +252,7 @@ public static class UiKit
         var rt = CreateUi("Slider", slot, typeof(Slider));
         rt.anchorMin = rt.anchorMax = new Vector2(0, 0.5f);
         rt.pivot = new Vector2(0, 0.5f);
-        rt.sizeDelta = new Vector2(330, 30);
+        rt.sizeDelta = new Vector2(330, 30 * RowScale);
         rt.anchoredPosition = new Vector2(8, 0);
 
         var back = CreateUi("Background", rt, typeof(Image));
@@ -283,7 +288,7 @@ public static class UiKit
         slider.navigation = nav;
         slider.onValueChanged.AddListener(v => changed(v));
 
-        valueText = CreateText("Value", slot, "", 28, TextLight, TextAnchor.MiddleLeft);
+        valueText = CreateText("Value", slot, "", Mathf.RoundToInt(28 * RowScale), TextLight, TextAnchor.MiddleLeft);
         var vrt = (RectTransform)valueText.transform;
         vrt.anchorMin = vrt.anchorMax = new Vector2(0, 0.5f);
         vrt.pivot = new Vector2(0, 0.5f);

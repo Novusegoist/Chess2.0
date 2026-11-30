@@ -77,11 +77,12 @@ public class OptionsScreen
 
     private void AddTab(Transform row, string label, Tab tab)
     {
-        mTabButtons.Add(UiKit.CreatePlateButton(row, label, new Vector2(250, 64), () =>
+        float k = UiKit.RowScale;
+        mTabButtons.Add(UiKit.CreatePlateButton(row, label, new Vector2(Platform.Portrait ? 290 : 250, 64 * k), () =>
         {
             mTab = tab;
             Refresh();
-        }, 32));
+        }, Mathf.RoundToInt(32 * k)));
     }
 
     /// <summary>
@@ -94,7 +95,7 @@ public class OptionsScreen
         view.anchorMin = Vector2.zero;
         view.anchorMax = Vector2.one;
         view.offsetMin = new Vector2(0, 150);   // над «назад» и «сохранить»
-        view.offsetMax = new Vector2(0, -225);  // под вкладками
+        view.offsetMax = new Vector2(0, Platform.Portrait ? -250 : -225);  // под вкладками
         view.GetComponent<Image>().color = Color.clear; // чтобы ловить свайп и между строками
 
         var col = UiKit.CreateColumn("Rows", view, 8);

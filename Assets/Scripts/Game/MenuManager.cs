@@ -828,6 +828,22 @@ public class MenuManager : MonoBehaviour
     }
 
     /// <summary>
+    /// Вертикальный экран: столбик кнопок (пауза, конец партии) крупнее — насколько позволяют ширина
+    /// (не шире 900) и высота экрана (сверху и снизу остаётся reserve на заголовок и надписи).
+    /// </summary>
+    private static void ScaleColumnForPortrait(RectTransform col, float maxScale, float reserve)
+    {
+        if (!Platform.Portrait)
+            return;
+        Rect safe = UnityEngine.Screen.safeArea;
+        float height = UnityEngine.Screen.width > 0 ? 1000f * safe.height / UnityEngine.Screen.width : 1600f;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(col);
+        float w = Mathf.Max(1f, col.rect.width), h = Mathf.Max(1f, col.rect.height);
+        float scale = Mathf.Clamp(Mathf.Min(maxScale, 900f / w, (height - reserve) / h), 1f, maxScale);
+        col.localScale = Vector3.one * scale;
+    }
+
+    /// <summary>
     /// Главное меню на вертикальном экране: столбик кнопок крупнее (насколько позволяет высота экрана),
     /// заголовок над ним, «Статистика», «Задача дня» и «Своя позиция» — под ним.
     /// Холст телефона 1000 в ширину, высота — от 1600 (16:10) до ~2200 (9:20).
@@ -1242,12 +1258,17 @@ public class MenuManager : MonoBehaviour
         foreach (Lesson lesson in Tutorial.Lessons)
         {
             Lesson l = lesson;
-            mLessonButtons.Add(UiKit.CreatePlateButton(col, L.T(l.Title), new Vector2(520, 66), () => StartLesson(l), 30));
+            mLessonButtons.Add(Platform.Portrait
+                ? UiKit.CreatePlateButton(col, L.T(l.Title), new Vector2(880, 110), () => StartLesson(l), 40)
+                : UiKit.CreatePlateButton(col, L.T(l.Title), new Vector2(520, 66), () => StartLesson(l), 30));
         }
+        if (Platform.Portrait)
+            col.GetComponent<VerticalLayoutGroup>().spacing = 22;
 
         var hint = UiKit.CreateText("Hint", root, L.T("Короткие задания на доске: правила «Пепла и короны» за пять минут."),
-            22, new Color(0.8f, 0.85f, 0.88f, 1f));
-        Place(hint.transform, new Vector2(0.5f, 1), new Vector2(0, -130));
+            Platform.Portrait ? 30 : 22, new Color(0.8f, 0.85f, 0.88f, 1f));
+        UiKit.FitText(hint, 1000, Platform.Portrait ? 90 : 34);
+        Place(hint.transform, new Vector2(0.5f, 1), new Vector2(0, Platform.Portrait ? -150 : -130));
 
         BottomBar(root, () => Show(Screen.Main), null, null);
         return root.gameObject;
@@ -1258,7 +1279,7 @@ public class MenuManager : MonoBehaviour
         var root = ScreenRoot("Stats", UiKit.Background);
         Title(root, L.T("Статистика"), 64, new Vector2(0, -50));
 
-        var table = UiKit.CreateColumn("Table", root, 6);
+        var table = UiKit.CreateColumn("Table", root, Platform.Portrait ? 14 : 6);
         Place(table, new Vector2(0.5f, 1), new Vector2(0, -170));
 
         string[] header = { "", L.T("Победы"), L.T("Поражения"), L.T("Ничьи") };
@@ -1280,7 +1301,11 @@ public class MenuManager : MonoBehaviour
         var ratingBox = UiKit.CreateUi("Rating", root);
         ratingBox.sizeDelta = new Vector2(300, 230);
         if (Platform.Portrait)
-            Place(ratingBox, new Vector2(0.5f, 1), new Vector2(0, -820));
+        {
+            // Под таблицей (7 строк по 60 + отступы) и сводкой; крупнее — экран высокий.
+            Place(ratingBox, new Vector2(0.5f, 1), new Vector2(0, -1010));
+            ratingBox.localScale = Vector3.one * 1.3f;
+        }
         else
             Place(ratingBox, new Vector2(1, 1), new Vector2(-190, -290));
         mStatsRating = UiKit.CreateText("Value", ratingBox, "", 24, light);
@@ -1295,9 +1320,9 @@ public class MenuManager : MonoBehaviour
         mStatsGraph.anchoredPosition = Vector2.zero;
         mStatsGraph.sizeDelta = new Vector2(280, 90);
 
-        mStatsSummary = UiKit.CreateText("Summary", root, "", 24, light);
-        UiKit.FitText(mStatsSummary, 1100, 120);
-        Place(mStatsSummary.transform, new Vector2(0.5f, 1), new Vector2(0, -560));
+        mStatsSummary = UiKit.CreateText("Summary", root, "", Platform.Portrait ? 28 : 24, light);
+        UiKit.FitText(mStatsSummary, 1100, Platform.Portrait ? 200 : 120);
+        Place(mStatsSummary.transform, new Vector2(0.5f, 1), new Vector2(0, Platform.Portrait ? -740 : -560));
 
         mStatsReset = UiKit.CreatePlateButton(root, L.T("Сбросить"), new Vector2(300, 64), ResetStats, 28);
         var rrt = (RectTransform)mStatsReset.transform;
@@ -1318,6 +1343,18 @@ public class MenuManager : MonoBehaviour
         var grt = (RectTransform)games.transform;
         grt.anchorMin = grt.anchorMax = grt.pivot = new Vector2(0.5f, 0);
         grt.anchoredPosition = Platform.Portrait ? new Vector2(0, 234) : new Vector2(175, 56);
+        if (Platform.Portrait)
+        {
+            // На телефоне — крупнее, одна над другой над «Сбросить».
+            foreach (MenuButton b in new[] { ach, games })
+            {
+                ((RectTransform)b.transform).sizeDelta = new Vector2(480, 92);
+                if (b.Label != null)
+                    b.Label.fontSize = 38;
+            }
+            art.anchoredPosition = new Vector2(0, 160);
+            grt.anchoredPosition = new Vector2(0, 268);
+        }
 
         BottomBar(root, () => Show(Screen.Main), null, null);
         return root.gameObject;
@@ -1654,8 +1691,10 @@ public class MenuManager : MonoBehaviour
 
     private static Text StatsCell(Transform row, string text, float width, int size, Color color)
     {
-        var t = UiKit.CreateText("Cell", row, text, size, color, width >= 300 ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter);
-        ((RectTransform)t.transform).sizeDelta = new Vector2(width, 46);
+        float k = Platform.Portrait ? 1.3f : 1f; // на телефоне крупнее: экран высокий
+        var t = UiKit.CreateText("Cell", row, text, Mathf.RoundToInt(size * k), color,
+            width >= 300 ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter);
+        ((RectTransform)t.transform).sizeDelta = new Vector2(width, 46 * k);
         return t;
     }
 
@@ -1755,6 +1794,7 @@ public class MenuManager : MonoBehaviour
         }, 38);
         UiKit.CreateImageButton(col, "options", BigButtonHeight, () => OpenOptions(Screen.Pause));
         UiKit.CreateImageButton(col, "menu", BigButtonHeight, ToMainMenu);
+        ScaleColumnForPortrait(col, 1.6f, 500f);
         return root.gameObject;
     }
 
@@ -1780,6 +1820,7 @@ public class MenuManager : MonoBehaviour
         UiKit.CreateImageButton(col, "menu", BigButtonHeight, ToMainMenu);
         // Можно закрыть окно и посмотреть на доску.
         UiKit.CreatePlateButton(col, L.T("Посмотреть доску"), new Vector2(361, 64), () => Show(Screen.None), 26);
+        ScaleColumnForPortrait(col, 1.6f, 700f);
         return root.gameObject;
     }
 
