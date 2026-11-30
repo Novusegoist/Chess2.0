@@ -34,6 +34,9 @@ namespace Chess2.Core.Net
         public bool PierceThroughOwnPieces = true;
         public bool TrojanKnight = true;
 
+        /// <summary>«Разминка» — случайная расстановка (одна на двоих: из общего зерна Seed).</summary>
+        public bool RandomSetup;
+
         public RuleSet BuildRules() => new RuleSet
         {
             WinCondition = Mode == 1 ? WinCondition.Annihilation : WinCondition.KingFall,
@@ -41,7 +44,8 @@ namespace Chess2.Core.Net
             QueenMovesAsKnight = QueenMovesAsKnight,
             EnablePierce = EnablePierce,
             PierceThroughOwnPieces = PierceThroughOwnPieces,
-            TrojanKnight = TrojanKnight
+            TrojanKnight = TrojanKnight,
+            RandomSetup = RandomSetup
         };
 
         public NetSetup Clone() => (NetSetup)MemberwiseClone();
@@ -54,7 +58,8 @@ namespace Chess2.Core.Net
             QueenMovesAsKnight ? "1" : "0",
             EnablePierce ? "1" : "0",
             PierceThroughOwnPieces ? "1" : "0",
-            TrojanKnight ? "1" : "0");
+            TrojanKnight ? "1" : "0",
+            RandomSetup ? "1" : "0");
 
         internal static NetSetup Decode(string[] a, int start) => new NetSetup
         {
@@ -65,7 +70,8 @@ namespace Chess2.Core.Net
             QueenMovesAsKnight = a[start + 4] == "1",
             EnablePierce = a[start + 5] == "1",
             PierceThroughOwnPieces = a[start + 6] == "1",
-            TrojanKnight = a[start + 7] == "1"
+            TrojanKnight = a[start + 7] == "1",
+            RandomSetup = a.Length > start + 8 && a[start + 8] == "1"
         };
     }
 
@@ -116,7 +122,7 @@ namespace Chess2.Core.Net
     public sealed class NetMatch : IDisposable
     {
         /// <summary>2 — чат и эмодзи; 3 — пульс соединения (PING/PONG).</summary>
-        public const int ProtocolVersion = 3;
+        public const int ProtocolVersion = 4; // 4: «Разминка» (случайная расстановка)
 
         /// <summary>Максимальная длина сообщения в чате.</summary>
         public const int MaxChatLength = 120;

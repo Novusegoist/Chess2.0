@@ -71,6 +71,9 @@ internal static class Program
         Run("Сохранение партии: позиция, флаги, пассажиры и часы восстанавливаются точно", SaveRoundTrip);
         Run("Сохранение партии: повреждённый файл не загружается", SaveRejectsGarbage);
         Run("Прошлые партии: запись читается и повторяется ход в ход", RecordReplays);
+        Run("Разминка: 960 правильных расстановок, обычная — номер 518, чёрные зеркально", WarmUpSetups);
+        Run("Разминка: партии и бот работают, режим сохраняется", WarmUpPlays);
+        Run("Редактор позиций: начальная расстановка как в партии, неверные позиции отклоняются", EditorPositions);
         Run("Рейтинг: победа над сильным даёт больше, ничья с равным — ноль, ниже пола не падает", EloChanges);
         Run("Разбор: взять висящего ферзя — лучший ход, пропустить — ошибка", ReviewFindsMissedQueen);
         Run("Задачи дня: файл читается, решения — допустимые ходы, день выбирается по дате", DailyPuzzlesValid);
@@ -1515,6 +1518,144 @@ internal static class Program
         Eq(-5, Elo.Change(Elo.Floor + 5, Elo.Floor + 5, 0, 0), "ниже пола не падает: только до 100");
         for (BotDifficulty d = BotDifficulty.Easy; d < BotDifficulty.Expert; d++)
             True(Elo.BotRating(d) < Elo.BotRating(d + 1), "уровни бота по возрастанию");
+    }
+
+    private static void WarmUpSetups()
+    {
+        PieceType[] std = GameState.BackRank960(GameState.Standard960);
+        Eq("RNBQKBNR", string.Concat(std.Select(Letter)), "518 — обычная расстановка");
+
+        var seen = new HashSet<string>();
+        for (int n = 0; n < 960; n++)
+        {
+            PieceType[] r = GameState.BackRank960(n);
+            string key = string.Concat(r.Select(Letter));
+            seen.Add(key);
+            int b1 = Array.IndexOf(r, PieceType.Bishop), b2 = Array.LastIndexOf(r, PieceType.Bishop);
+            int k = Array.IndexOf(r, PieceType.King), r1 = Array.IndexOf(r, PieceType.Rook), r2 = Array.LastIndexOf(r, PieceType.Rook);
+            bool ok = r.Count(t => t == PieceType.Knight) == 2 && r.Count(t => t == PieceType.Queen) == 1
+                      && b1 != b2 && (b1 + b2) % 2 == 1 && r1 < k && k < r2 && r.All(t => t != PieceType.None);
+            if (!ok)
+            {
+                True(false, "неправильная расстановка №" + n + ": " + key);
+                return;
+            }
+        }
+        Eq(960, seen.Count, "все 960 разные");
+
+        var numbers = new HashSet<int>();
+        for (int seed = -500; seed < 3000; seed++)
+        {
+            int n = GameState.Position960(seed);
+            True(n >= 0 && n < 960 && n != GameState.Standard960, "номер в пределах и не обычный: " + n);
+            numbers.Add(n);
+        }
+        True(numbers.Count > 900, "выпадают почти все расстановки: " + numbers.Count);
+        Eq(GameState.Position960(12345), GameState.Position960(12345), "одно зерно — одна расстановка");
+
+        var rules = new RuleSet { RandomSetup = true };
+        GameState s = GameState.CreateStandard(rules, seed: 777);
+        for (int x = 0; x < 8; x++)
+        {
+            Eq(s.Cells[Sq.Of(x, 0)].Type, s.Cells[Sq.Of(x, 7)].Type, "чёрные зеркально, вертикаль " + x);
+            Eq(PieceType.Pawn, s.Cells[Sq.Of(x, 1)].Type, "белые пешки");
+            Eq(PieceType.Pawn, s.Cells[Sq.Of(x, 6)].Type, "чёрные пешки");
+        }
+        Eq(string.Concat(GameState.BackRank960(GameState.Position960(777)).Select(Letter)),
+           string.Concat(Enumerable.Range(0, 8).Select(x => Letter(s.Cells[Sq.Of(x, 0)].Type))), "расстановка из зерна");
+        True(!GameState.CreateStandard(RuleSet.Default, seed: 777).ToAscii().Equals(s.ToAscii()), "без разминки — обычная");
+    }
+
+    private static char Letter(PieceType t) => t switch
+    {
+        PieceType.King => 'K', PieceType.Queen => 'Q', PieceType.Rook => 'R', PieceType.Bishop => 'B',
+        PieceType.Knight => 'N', _ => '.'
+    };
+
+    private static void WarmUpPlays()
+    {
+        foreach (RuleSet baseRules in new[] { RuleSet.Default, RuleSet.Chaos })
+        {
+            baseRules.RandomSetup = true;
+            for (int game = 0; game < 10; game++)
+            {
+                var rnd = new Random(900 + game);
+                GameState s = GameState.CreateStandard(baseRules, seed: 4000 + game);
+                for (int ply = 0; ply < 200 && !s.IsOver; ply++)
+                {
+                    var moves = Rules.GetLegalMoves(s);
+                    if (moves.Count == 0)
+                        break;
+                    True(Rules.TryMakeMove(s, moves[rnd.Next(moves.Count)]), "ход");
+                }
+            }
+        }
+
+        var rules = new RuleSet { RandomSetup = true };
+        GameState start = GameState.CreateStandard(rules, seed: 31337);
+        var bot = new Bot(BotSettings.For(BotDifficulty.Medium), seed: 1);
+        Move? m = bot.FindBestMove(start.Clone());
+        True(m != null && Rules.GetLegalMoves(start).Exists(x => x.SameAs(m.Value)), "бот находит допустимый ход");
+
+        string text = new SavedGame { State = start }.Serialize();
+        True(SavedGame.TryParse(text, out SavedGame back), "сохранение читается");
+        True(back != null && back.State.Rules.RandomSetup, "режим «Разминка» сохраняется");
+        Eq(start.ToAscii(), back?.State.ToAscii(), "расстановка сохраняется");
+        True(SavedGame.TryParse(text.Replace(" 1\nstate", "\nstate"), out SavedGame old) && !old.State.Rules.RandomSetup,
+             "старое сохранение без поля читается");
+    }
+
+    private static void EditorPositions()
+    {
+        // Расставили начальную позицию руками — ходов столько же, как в обычной партии (с рокировками потом).
+        GameState std = GameState.CreateStandard(RuleSet.Default, seed: 1);
+        GameState e = PositionEditor.Empty(RuleSet.Default, 1);
+        for (int sq = 0; sq < 64; sq++)
+            if (!std.Cells[sq].IsEmpty)
+                PositionEditor.Set(e, sq, std.Cells[sq].Side, std.Cells[sq].Type);
+        Eq(null, PositionEditor.Problem(e), "начальная позиция подходит");
+        Eq(std.ToAscii(), e.ToAscii(), "та же доска");
+        Eq(Rules.GetLegalMoves(std).Count, Rules.GetLegalMoves(e).Count, "те же ходы (пешки шагают на две)");
+        True(!e.Cells[Sq.Parse("e1")].HasMoved && !e.Cells[Sq.Parse("h1")].HasMoved, "король и ладья могут рокироваться");
+
+        // Король и ладья на своих местах, между ними пусто — рокировка есть.
+        GameState c = PositionEditor.Empty(RuleSet.Default, 1);
+        PositionEditor.Set(c, Sq.Parse("e1"), Side.White, PieceType.King);
+        PositionEditor.Set(c, Sq.Parse("h1"), Side.White, PieceType.Rook);
+        PositionEditor.Set(c, Sq.Parse("e8"), Side.Black, PieceType.King);
+        True(Rules.GetLegalMoves(c).Exists(m => m.Kind == MoveKind.Castle), "рокировка в своей позиции");
+        PositionEditor.Set(c, Sq.Parse("h1"), Side.White, PieceType.None);
+        Eq(PieceType.None, c.Cells[Sq.Parse("h1")].Type, "фигура убирается");
+
+        string Problem(params (string sq, Side side, PieceType t)[] pieces)
+        {
+            GameState g = PositionEditor.Empty(RuleSet.Default, 1);
+            foreach (var x in pieces)
+                PositionEditor.Set(g, Sq.Parse(x.sq), x.side, x.t);
+            return PositionEditor.Problem(g);
+        }
+        True(Problem(("e1", Side.White, PieceType.King)) != null, "у чёрных нет фигур");
+        True(Problem(("e1", Side.White, PieceType.King), ("a1", Side.White, PieceType.King), ("e8", Side.Black, PieceType.King)) != null, "два короля");
+        True(Problem(("e1", Side.White, PieceType.King), ("a8", Side.White, PieceType.Pawn), ("e8", Side.Black, PieceType.King)) != null, "пешка на 8-й");
+        True(Problem(("a1", Side.White, PieceType.Rook), ("h8", Side.Black, PieceType.Rook)) != null, "в «Короне» без королей нельзя");
+        // Ходят белые, а чёрный король под ударом ладьи.
+        True(Problem(("e1", Side.White, PieceType.King), ("e2", Side.White, PieceType.Rook), ("e8", Side.Black, PieceType.King)) != null,
+             "король того, кто не ходит, под ударом");
+        Eq(null, Problem(("e1", Side.White, PieceType.King), ("a2", Side.White, PieceType.Rook), ("e8", Side.Black, PieceType.King)),
+           "обычная позиция подходит");
+        // Пат: белый король a1 заперт, ходят белые.
+        True(Problem(("a1", Side.White, PieceType.King), ("b3", Side.Black, PieceType.Queen), ("h8", Side.Black, PieceType.King)) != null,
+             "нет ходов");
+
+        // «Хаос»: короли не обязательны.
+        GameState chaos = PositionEditor.Empty(RuleSet.Chaos, 1);
+        PositionEditor.Set(chaos, Sq.Parse("a1"), Side.White, PieceType.Rook);
+        PositionEditor.Set(chaos, Sq.Parse("h8"), Side.Black, PieceType.Rook);
+        Eq(null, PositionEditor.Problem(chaos), "в «Хаосе» можно без королей");
+
+        GameState play = PositionEditor.ForPlay(e);
+        Eq(0, play.Ply, "партия с нуля");
+        True(play.LastMove == null && !play.IsOver, "без последнего хода");
     }
 
     private static void SaveRejectsGarbage()

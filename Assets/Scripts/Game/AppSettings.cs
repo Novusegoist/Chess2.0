@@ -80,8 +80,16 @@ public static class AppSettings
         QueenMovesAsKnight = QueenMovesAsKnight,
         EnablePierce = EnablePierce,
         PierceThroughOwnPieces = PierceThroughOwnPieces,
-        TrojanKnight = TrojanKnight
+        TrojanKnight = TrojanKnight,
+        RandomSetup = RandomSetup
     };
+
+    /// <summary>«Разминка»: случайная расстановка заднего ряда (вместе с «Короной» или «Хаосом»).</summary>
+    public static bool RandomSetup
+    {
+        get => GetBool("randomSetup", false);
+        set => SetBool("randomSetup", value);
+    }
 
     public static bool TrojanKnight
     {

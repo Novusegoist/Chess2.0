@@ -399,3 +399,43 @@ Game code copied — send it to a friend in any messenger.
 No game code in the clipboard. Copy the whole code starting with ASHC1:
 Friend's game
 Battery saver
+Warm-up: back-rank pieces are placed at random (the same for both sides), opening theory won't help.
+Custom position
+White to move
+Black to move
+Mode: Crown
+Mode: Chaos
+Starting position
+Clear
+Vs bot
+Pick a piece and tap squares. Tap the same piece again to remove it. Against the bot you play the side to move.
+White has no pieces.
+Black has no pieces.
+Pawns can't stand on the first or last rank.
+Each side can have only one king.
+At least one king is needed — in Crown mode there's no one to checkmate without kings.
+Both kings are needed.
+The king of the side not to move is in check — that can't happen. Switch the side to move or remove the threat.
+The side to move has no moves.
+Create game with code
+Join with code
+With a code — from any city, on phone, PC or Mac: one creates the game, the other enters the code.
+Steam — invite a friend. By IP — same network or via Radmin VPN.
+By IP — same Wi-Fi network only.
+Getting the game code…
+Game code:
+Read it out or send it to your friend.\nOn their side: “Play with players” → “Join with code”.
+Code copied — paste it into a message to your friend.
+Game code
+e.g. K7Q2XM
+Paste
+Your friend sees the code on the “Create game with code” screen. Works from any city and on mobile data.
+Enter the 6-character code your friend sees.
+Game code: {0}
+Copy code
+Couldn't create the room. Try again.
+The code is too short — check that you entered all of it.
+Couldn't connect. Try again.
+No game with this code. Check the code or ask your friend to create the game again.
+The code-play service is unavailable. Check your internet and try again.
+Connection to the opponent was lost

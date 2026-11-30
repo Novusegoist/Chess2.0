@@ -18,6 +18,16 @@ public class GameManager : MonoBehaviour
     public Board mBoard;
     public PieceManager mPieceManager;
     private BoardFx mFx;
+    private BoardEditor mEditor;
+
+    /// <summary>Открыт редактор позиций (партии нет, клики по доске ставят фигуры).</summary>
+    public bool Editing => mEditor != null && mEditor.Active;
+
+    /// <summary>Партия со своей позиции: не идёт в статистику, рейтинг и достижения.</summary>
+    public bool CustomGame { get; private set; }
+
+    /// <summary>С какой позиции начать заново («Ещё раз») — для партии из редактора.</summary>
+    private GameState mCustomStart;
 
     [Tooltip("Минимальная пауза перед ходом бота, чтобы он не ходил мгновенно")]
     public float mBotMinThinkSeconds = 0.6f;
@@ -174,8 +184,49 @@ public class GameManager : MonoBehaviour
         BotDifficulty = difficulty;
         Rules = rules ?? RuleSet.Default;
         Paused = false;
+        CustomGame = false;
+        mCustomStart = null;
+        mEditor?.Close();
         SetVisible(true);
         NewGame();
+    }
+
+    /// <summary>
+    /// Партия со своей позиции (из редактора). С ботом человек играет за тех, кто ходит первым.
+    /// Время и сложность — из настроек.
+    /// </summary>
+    public void StartFromPosition(GameState position, bool vsBot)
+    {
+        EnsureBuilt();
+        mEditor?.Close();
+        if (Net != null)
+        {
+            Net.Close();
+            Net = null;
+        }
+        TimeMinutes = AppSettings.TimeMinutes;
+        PlayVsBot = vsBot;
+        BotSide = position.SideToMove.Opponent();
+        BotDifficulty = AppSettings.Difficulty;
+        Rules = position.Rules;
+        Paused = false;
+        CustomGame = true;
+        mCustomStart = position.Clone();
+        SetVisible(true);
+        double seconds = TimeMinutes * 60.0;
+        NewGame(new SavedGame { State = position.Clone(), WhiteSeconds = seconds, BlackSeconds = seconds, Custom = true });
+    }
+
+    /// <summary>Открыть редактор позиций (текущая партия сохраняется, как при выходе в меню).</summary>
+    public void OpenEditor()
+    {
+        StopGame();
+        SetVisible(true);
+        if (mStatusText != null)
+            mStatusText.text = L.T("Своя позиция");
+        if (mHintText != null)
+            mHintText.text = "";
+        mEditor.Open();
     }
 
     /// <summary>Та же партия заново (с теми же настройками).</summary>
@@ -183,6 +234,8 @@ public class GameManager : MonoBehaviour
     {
         if (Lesson != null)
             StartLesson(Lesson);
+        else if (mCustomStart != null)
+            StartFromPosition(mCustomStart, PlayVsBot);
         else
             StartGame(PlayVsBot, BotSide, BotDifficulty, Rules, TimeMinutes);
     }
@@ -195,6 +248,9 @@ public class GameManager : MonoBehaviour
     {
         EnsureBuilt();
         bool rematch = mChatOpponent == net;
+        mEditor?.Close();
+        CustomGame = false;
+        mCustomStart = null;
         Net = net;
         NetSetup setup = net.Setup;
         TimeMinutes = setup.TimeMinutes;
@@ -245,6 +301,7 @@ public class GameManager : MonoBehaviour
         StopReview();
         Deselect();
         EndLesson();
+        mEditor?.Close();
         State = null;
         ViewingRecord = false;
         SetVisible(false);
@@ -695,7 +752,8 @@ public class GameManager : MonoBehaviour
             Difficulty = BotDifficulty,
             TimeMinutes = TimeMinutes,
             WhiteSeconds = Clock.Remaining(Side.White),
-            BlackSeconds = Clock.Remaining(Side.Black)
+            BlackSeconds = Clock.Remaining(Side.Black),
+            Custom = CustomGame
         });
     }
 
@@ -716,6 +774,9 @@ public class GameManager : MonoBehaviour
         TimeMinutes = saved.TimeMinutes;
         Rules = saved.State.Rules;
         Paused = false;
+        CustomGame = saved.Custom;
+        mCustomStart = null; // «Ещё раз» после продолжения — обычная новая партия
+        mEditor?.Close();
         SetVisible(true);
         NewGame(saved);
         return true;
@@ -933,8 +994,8 @@ public class GameManager : MonoBehaviour
     private void RecordStats()
     {
         LastRatingChange = null;
-        if (Lesson != null)
-            return;
+        if (Lesson != null || CustomGame)
+            return; // уроки и свои позиции не считаются
         int row = Net != null ? GameStats.NetRow
             : PlayVsBot ? GameStats.BotRow(BotDifficulty)
             : GameStats.LocalRow;
@@ -983,7 +1044,7 @@ public class GameManager : MonoBehaviour
     /// <summary>Достижения за ходы игрока: способности, мат, возрождение, призраки.</summary>
     private void TrackAchievements(Side mover, Move move)
     {
-        if (Lesson != null || !IsHumanSide(mover))
+        if (Lesson != null || CustomGame || !IsHumanSide(mover))
             return;
 
         switch (move.Kind)
@@ -1019,6 +1080,9 @@ public class GameManager : MonoBehaviour
     {
         EnsureBuilt();
         ViewingRecord = false;
+        CustomGame = false;
+        mCustomStart = null;
+        mEditor?.Close();
         if (Net != null)
         {
             Net.Close();
@@ -1430,6 +1494,11 @@ public class GameManager : MonoBehaviour
 
     public void OnSquareClicked(int sq)
     {
+        if (Editing)
+        {
+            mEditor.OnSquare(sq);
+            return;
+        }
         if (State == null || IsBotTurn || IsRemoteTurn || Paused || mLessonBusy || Reviewing)
             return;
 
@@ -1701,6 +1770,8 @@ public class GameManager : MonoBehaviour
         mPieceManager.Setup(mBoard, this);
         var piecesRt = (RectTransform)mPieceManager.transform;
         mFx = BoardFx.Create(piecesRt, (RectTransform)mBoard.transform, piecesRt);
+        mEditor = BoardEditor.Create((RectTransform)mBoard.transform.parent, mBoard, mPieceManager);
+        mEditor.Play += StartFromPosition;
         mRoot.SetActive(false);
     }
 

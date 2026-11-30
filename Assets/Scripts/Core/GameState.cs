@@ -79,11 +79,7 @@ namespace Chess2.Core
         public static GameState CreateStandard(RuleSet rules = null, int? seed = null)
         {
             var s = new GameState(rules) { Seed = seed ?? System.Environment.TickCount };
-            PieceType[] back =
-            {
-                PieceType.Rook, PieceType.Knight, PieceType.Bishop, PieceType.Queen,
-                PieceType.King, PieceType.Bishop, PieceType.Knight, PieceType.Rook
-            };
+            PieceType[] back = s.Rules.RandomSetup ? BackRank960(Position960(s.Seed)) : StandardBackRank;
 
             foreach (Side side in new[] { Side.White, Side.Black })
             {
@@ -96,6 +92,66 @@ namespace Chess2.Core
                 }
             }
             return s;
+        }
+
+        private static readonly PieceType[] StandardBackRank =
+        {
+            PieceType.Rook, PieceType.Knight, PieceType.Bishop, PieceType.Queen,
+            PieceType.King, PieceType.Bishop, PieceType.Knight, PieceType.Rook
+        };
+
+        /// <summary>Номер обычной расстановки в нумерации Шахмат-960.</summary>
+        public const int Standard960 = 518;
+
+        /// <summary>
+        /// Номер расстановки «Разминки» (0–959) из зерна партии. Своё перемешивание, а не System.Random:
+        /// результат должен совпадать на всех платформах и версиях .NET (сетевая игра). Обычная — не выпадает.
+        /// </summary>
+        public static int Position960(int seed)
+        {
+            unchecked
+            {
+                uint x = (uint)seed * 0x9E3779B9u + 0x7F4A7C15u;
+                x ^= x >> 16;
+                x *= 0x85EBCA6Bu;
+                x ^= x >> 13;
+                x *= 0xC2B2AE35u;
+                x ^= x >> 16;
+                int n = (int)(x % 959);
+                return n >= Standard960 ? n + 1 : n; // 0–959 без 518
+            }
+        }
+
+        /// <summary>
+        /// Задний ряд по номеру Шахмат-960 (схема Шарнагля): слон на светлом поле, слон на тёмном, ферзь,
+        /// два коня, на оставшиеся три клетки — ладья, король, ладья. Номер 518 — обычная расстановка.
+        /// </summary>
+        public static PieceType[] BackRank960(int n)
+        {
+            var row = new PieceType[8];
+            void PutEmpty(int index, PieceType t)
+            {
+                for (int x = 0; x < 8; x++)
+                    if (row[x] == PieceType.None && index-- == 0)
+                    {
+                        row[x] = t;
+                        return;
+                    }
+            }
+
+            row[2 * (n % 4) + 1] = PieceType.Bishop; // светлое поле (b, d, f, h)
+            n /= 4;
+            row[2 * (n % 4)] = PieceType.Bishop;     // тёмное поле (a, c, e, g)
+            n /= 4;
+            PutEmpty(n % 6, PieceType.Queen);
+            n /= 6;
+            int[,] knights = { { 0, 1 }, { 0, 2 }, { 0, 3 }, { 0, 4 }, { 1, 2 }, { 1, 3 }, { 1, 4 }, { 2, 3 }, { 2, 4 }, { 3, 4 } };
+            PutEmpty(knights[n, 1], PieceType.Knight); // сначала дальний — номер ближнего не сдвигается
+            PutEmpty(knights[n, 0], PieceType.Knight);
+            PutEmpty(0, PieceType.Rook);
+            PutEmpty(0, PieceType.King);
+            PutEmpty(0, PieceType.Rook);
+            return row;
         }
 
         /// <summary>Поставить фигуру (для расстановок, тестов, редактора позиций).</summary>

@@ -19,7 +19,7 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(GameManager))]
 public class MenuManager : MonoBehaviour
 {
-    private enum Screen { None, Main, BotSetup, Players, LocalSetup, HostSetup, Join, Waiting, Options, Pause, GameOver, Lessons, Stats, Achievements, History, Leaders }
+    private enum Screen { None, Main, BotSetup, Players, LocalSetup, HostSetup, Join, Waiting, Options, Pause, GameOver, Lessons, Stats, Achievements, History, Leaders, JoinCode }
 
     private const float BigButtonHeight = 84f;
 
@@ -57,6 +57,12 @@ public class MenuManager : MonoBehaviour
     private MenuButton mWaitAction;       // «Пригласить ещё раз» (только Steam-хост)
     private Text mHostTitle;
     private bool mHostViaSteam;           // экран настроек хоста открыт для игры через Steam
+    private bool mHostViaCode;            // … или для игры по коду (Unity Relay)
+    private RelayTransport mRelayHost;    // комната по коду: ждём, пока Relay выдаст код
+    private bool mCodeShown;
+    private MenuButton mCopyCodeButton;
+    private InputField mCodeField;
+    private Text mCodeError;
     private InputField mAddressField;
     private Text mJoinError;
     private readonly List<MenuButton> mHostColorButtons = new List<MenuButton>();
@@ -183,7 +189,8 @@ public class MenuManager : MonoBehaviour
             case Screen.Leaders: Show(Screen.Stats); break;
             case Screen.LocalSetup:
             case Screen.HostSetup:
-            case Screen.Join: Show(Screen.Players); break;
+            case Screen.Join:
+            case Screen.JoinCode: Show(Screen.Players); break;
             case Screen.Waiting: CancelNet(); break;
         }
     }
@@ -296,6 +303,11 @@ public class MenuManager : MonoBehaviour
 
     private void OpenPause()
     {
+        if (mGame.Editing)
+        {
+            ToMainMenu(); // в редакторе нечего ставить на паузу
+            return;
+        }
         if (mGame.State != null)
             Show(Screen.Pause);
     }
@@ -454,6 +466,11 @@ public class MenuManager : MonoBehaviour
             StartSteamHosting();
             return;
         }
+        if (mHostViaCode)
+        {
+            StartCodeHosting();
+            return;
+        }
         AppSettings.Save();
         var template = new NetSetup
         {
@@ -463,7 +480,8 @@ public class MenuManager : MonoBehaviour
             QueenMovesAsKnight = AppSettings.QueenMovesAsKnight,
             EnablePierce = AppSettings.EnablePierce,
             PierceThroughOwnPieces = AppSettings.PierceThroughOwnPieces,
-            TrojanKnight = AppSettings.TrojanKnight
+            TrojanKnight = AppSettings.TrojanKnight,
+            RandomSetup = AppSettings.RandomSetup
         };
         mPendingNet?.Close();
         mPendingNet = NetMatch.Host(TcpTransport.DefaultPort, template);
@@ -508,7 +526,8 @@ public class MenuManager : MonoBehaviour
         QueenMovesAsKnight = AppSettings.QueenMovesAsKnight,
         EnablePierce = AppSettings.EnablePierce,
         PierceThroughOwnPieces = AppSettings.PierceThroughOwnPieces,
-        TrojanKnight = AppSettings.TrojanKnight
+        TrojanKnight = AppSettings.TrojanKnight,
+        RandomSetup = AppSettings.RandomSetup
     };
 
     /// <summary>«Играть с другом в Steam»: если Steam недоступен — объясняем, иначе настройки партии.</summary>
@@ -526,6 +545,7 @@ public class MenuManager : MonoBehaviour
             return;
         }
         mHostViaSteam = true;
+        mHostViaCode = false;
         mHostTitle.text = L.T("Игра с другом в Steam");
         Show(Screen.HostSetup);
     }
@@ -571,10 +591,96 @@ public class MenuManager : MonoBehaviour
 
     #endregion
 
+    #region Игра по коду (Unity Relay)
+
+    private void StartCodeHosting()
+    {
+        AppSettings.Save();
+        mPendingNet?.Close();
+        mRelayHost = RelayTransport.Host();
+        mCodeShown = false;
+        mPendingNet = NetMatch.Create(NetRole.Host, mRelayHost, TemplateFromSettings());
+        mWaitAction.gameObject.SetActive(false);
+        mCopyCodeButton.gameObject.SetActive(false);
+        mWaitTitle.text = L.T("Ждём соперника…");
+        mWaitText.text = L.T("Получаем код игры…");
+        mWaitStatus.text = "";
+        Show(Screen.Waiting);
+    }
+
+    /// <summary>Код появился — крупно на экран и кнопка «Скопировать».</summary>
+    private void ShowRelayCode()
+    {
+        if (mRelayHost == null || mCodeShown || mRelayHost.JoinCode == null)
+            return;
+        mCodeShown = true;
+        mWaitText.text = L.T("Код игры:") + "\n<size=110><b>" + mRelayHost.JoinCode + "</b></size>\n"
+                         + L.T("Продиктуй или отправь его другу.\nУ него: «Игра с игроками» → «Войти по коду».");
+        mCopyCodeButton.gameObject.SetActive(true);
+    }
+
+    private void CopyRelayCode()
+    {
+        if (mRelayHost?.JoinCode == null)
+            return;
+        GUIUtility.systemCopyBuffer = mRelayHost.JoinCode;
+        mWaitStatus.text = L.T("Код скопирован — вставь его в сообщение другу.");
+    }
+
+    private GameObject BuildJoinCode()
+    {
+        var root = ScreenRoot("JoinCode", UiKit.Background);
+        Title(root, L.T("Войти по коду"), 64, new Vector2(0, -70));
+
+        var col = UiKit.CreateColumn("Content", root, 16);
+        Place(col, new Vector2(0.5f, 0.5f), new Vector2(0, 20));
+
+        Label(col, L.T("Код игры"));
+        mCodeField = UiKit.CreateInputField(col, new Vector2(420, 90), L.T("например K7Q2XM"), 48);
+        mCodeField.characterValidation = InputField.CharacterValidation.Alphanumeric;
+        mCodeField.characterLimit = 12;
+
+        var paste = UiKit.CreatePlateButton(col, L.T("Вставить"), new Vector2(240, 60), () =>
+            mCodeField.text = RelayTransport.NormalizeCode(GUIUtility.systemCopyBuffer), 26);
+
+        var hint = UiKit.CreateText("Hint", col,
+            L.T("Код показывает друг на экране «Создать игру по коду». Работает из любого города и с мобильного интернета."),
+            22, new Color(0.75f, 0.8f, 0.75f, 1f));
+        UiKit.FitText(hint, 1000, 70);
+
+        mCodeError = UiKit.CreateText("Error", col, "", 24, new Color32(255, 120, 110, 255));
+        UiKit.FitText(mCodeError, 1000, 34);
+
+        BottomBar(root, () => Show(Screen.Players), "continue", StartCodeJoining);
+        return root.gameObject;
+    }
+
+    private void StartCodeJoining()
+    {
+        string code = RelayTransport.NormalizeCode(mCodeField.text);
+        if (code.Length < 4)
+        {
+            mCodeError.text = L.T("Введи код из 6 знаков, который показывает друг.");
+            return;
+        }
+        mPendingNet?.Close();
+        mRelayHost = null;
+        mPendingNet = NetMatch.Create(NetRole.Guest, RelayTransport.Join(code));
+        mWaitAction.gameObject.SetActive(false);
+        mCopyCodeButton.gameObject.SetActive(false);
+        mWaitTitle.text = L.T("Подключаемся…");
+        mWaitText.text = L.F("Код игры: {0}", code);
+        mWaitStatus.text = "";
+        Show(Screen.Waiting);
+    }
+
+    #endregion
+
     private void PollPendingNet()
     {
         if (mPendingNet == null)
             return;
+        ShowRelayCode();
 
         if (mPendingNet.Transport.Status == TransportStatus.Connected && mWaitStatus != null)
         {
@@ -608,6 +714,7 @@ public class MenuManager : MonoBehaviour
     {
         mPendingNet?.Close();
         mPendingNet = null;
+        mRelayHost = null;
         Show(Screen.Players);
     }
 
@@ -644,6 +751,7 @@ public class MenuManager : MonoBehaviour
         mScreens[Screen.LocalSetup] = BuildLocalSetup();
         mScreens[Screen.HostSetup] = BuildHostSetup();
         mScreens[Screen.Join] = BuildJoin();
+        mScreens[Screen.JoinCode] = BuildJoinCode();
         mScreens[Screen.Waiting] = BuildWaiting();
         mScreens[Screen.Options] = mOptions.Build(mCanvas.transform, CloseOptions,
             (parent, text, size, offset) => Title(parent, text, size, offset), BottomBar);
@@ -717,6 +825,17 @@ public class MenuManager : MonoBehaviour
         else
             Place(mDailyButton.transform, new Vector2(0, 1), new Vector2(40 + 120, -140));
 
+        // «Своя позиция» — редактор: расставить фигуры и сыграть с ботом или вдвоём.
+        var editor = UiKit.CreatePlateButton(root, L.T("Своя позиция"), new Vector2(240, 64), () =>
+        {
+            mGame.OpenEditor();
+            Show(Screen.None);
+        }, 26);
+        if (Platform.Portrait)
+            Place(editor.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -600));
+        else
+            Place(editor.transform, new Vector2(0, 1), new Vector2(40 + 120, -216));
+
         // Номер версии — в левом нижнем углу (пригодится, когда игроки пишут об ошибках).
         var version = UiKit.CreateText("Version", root, "v" + Application.version, 18,
             new Color(0.6f, 0.68f, 0.75f, 1f), TextAnchor.LowerLeft, shadow: false);
@@ -777,31 +896,47 @@ public class MenuManager : MonoBehaviour
         var root = ScreenRoot("Players", UiKit.Background);
         Title(root, L.T("Игра с игроками"), 64, new Vector2(0, -70));
 
-        var col = UiKit.CreateColumn("Content", root, 22);
-        Place(col, new Vector2(0.5f, 0.5f), new Vector2(0, 10));
-        var size = new Vector2(560, BigButtonHeight);
-        UiKit.CreatePlateButton(col, L.T("За одним компьютером"), size, () => Show(Screen.LocalSetup), 34);
+        var col = UiKit.CreateColumn("Content", root, 16);
+        Place(col, new Vector2(0.5f, 0.5f), new Vector2(0, 0));
+        var size = new Vector2(560, 72);
+        UiKit.CreatePlateButton(col, L.T("За одним компьютером"), size, () => Show(Screen.LocalSetup), 32);
+        // По коду (Unity Relay) — из любого города, с телефона и ПК, ничего настраивать не нужно.
+        UiKit.CreatePlateButton(col, L.T("Создать игру по коду"), size, () =>
+        {
+            mHostViaSteam = false;
+            mHostViaCode = true;
+            mHostTitle.text = L.T("Создать игру по коду");
+            Show(Screen.HostSetup);
+        }, 32);
+        UiKit.CreatePlateButton(col, L.T("Войти по коду"), size, () =>
+        {
+            mCodeField.text = "";
+            mCodeError.text = "";
+            Show(Screen.JoinCode);
+        }, 32);
         if (SteamService.Supported)
-            UiKit.CreatePlateButton(col, L.T("Играть с другом в Steam"), size, OpenSteamSetup, 34);
+            UiKit.CreatePlateButton(col, L.T("Играть с другом в Steam"), size, OpenSteamSetup, 32);
         UiKit.CreatePlateButton(col, L.T("Создать игру по сети"), size, () =>
         {
             mHostViaSteam = false;
+            mHostViaCode = false;
             mHostTitle.text = L.T("Создать игру по сети");
             Show(Screen.HostSetup);
-        }, 34);
+        }, 32);
         UiKit.CreatePlateButton(col, L.T("Подключиться по IP"), size, () =>
         {
             mAddressField.text = AppSettings.LastAddress;
             mJoinError.text = "";
             Show(Screen.Join);
-        }, 34);
+        }, 32);
 
         var info = UiKit.CreateText("Info", col,
-            SteamService.Supported
-                ? L.T("Через Steam — приглашение другу, ничего настраивать не нужно.\nПо IP — в локальной сети, через Radmin VPN или по интернету.")
-                : L.T("По IP — в одной сети Wi-Fi, через VPN или по интернету.\nИграть можно и с ПК: версии совместимы."),
-            24, new Color(0.75f, 0.8f, 0.75f, 1f));
-        UiKit.FitText(info, 1000, 80);
+            L.T("По коду — из любого города, с телефона, ПК или Mac: один создаёт игру, второй вводит код.")
+            + "\n" + (SteamService.Supported
+                ? L.T("Через Steam — приглашение другу. По IP — в одной сети или через Radmin VPN.")
+                : L.T("По IP — только в одной сети Wi-Fi.")),
+            22, new Color(0.75f, 0.8f, 0.75f, 1f));
+        UiKit.FitText(info, 1000, 70);
 
         BottomBar(root, () => Show(Screen.Main), null, null);
         return root.gameObject;
@@ -882,6 +1017,9 @@ public class MenuManager : MonoBehaviour
         mWaitAction = UiKit.CreatePlateButton(col, L.T("Пригласить"), new Vector2(360, 72),
             () => SteamService.Instance?.OpenInviteDialog(), 34);
         mWaitAction.gameObject.SetActive(false);
+
+        mCopyCodeButton = UiKit.CreatePlateButton(col, L.T("Скопировать код"), new Vector2(360, 72), CopyRelayCode, 32);
+        mCopyCodeButton.gameObject.SetActive(false);
 
         BottomBar(root, CancelNet, null, null);
         return root.gameObject;
@@ -1491,12 +1629,17 @@ public class MenuManager : MonoBehaviour
     private static void RefreshModeRow(List<MenuButton> buttons, Text hint)
     {
         int mode = AppSettings.Mode;
-        for (int i = 0; i < buttons.Count; i++)
+        for (int i = 0; i < 2 && i < buttons.Count; i++)
             buttons[i].SetSelected(i == mode);
+        if (buttons.Count > 2)
+            buttons[2].SetSelected(AppSettings.RandomSetup); // «Разминка» включается вместе с режимом
         if (hint != null)
-            hint.text = mode == 0
+            hint.text = (mode == 0
                 ? L.T("Шахматы с деградацией. После мата король уходит, а 1–3 фигуры его армии загораются и получают силу.\nАрмия без короля побеждает матом второму королю и проигрывает, когда фигур не осталось.")
-                : L.T("Все способности у всех фигур сразу. Король слабеет как все, шаха нет.\nПобеда — когда у соперника не осталось ни одной фигуры.");
+                : L.T("Все способности у всех фигур сразу. Король слабеет как все, шаха нет.\nПобеда — когда у соперника не осталось ни одной фигуры."))
+                + (AppSettings.RandomSetup
+                    ? "\n" + L.T("Разминка: фигуры заднего ряда расставлены случайно (у обоих одинаково), дебюты не помогут.")
+                    : "");
     }
 
     private void ToggleSound()
@@ -1567,19 +1710,25 @@ public class MenuManager : MonoBehaviour
     private Text ModeRow(Transform parent, List<MenuButton> into)
     {
         var row = UiKit.CreateRow("Mode", parent, 14);
-        into.Add(UiKit.CreatePlateButton(row, L.T("Корона"), new Vector2(300, 66), () =>
+        into.Add(UiKit.CreatePlateButton(row, L.T("Корона"), new Vector2(280, 66), () =>
         {
             AppSettings.Mode = 0;
             RefreshSetup();
         }));
-        into.Add(UiKit.CreatePlateButton(row, L.T("Хаос"), new Vector2(300, 66), () =>
+        into.Add(UiKit.CreatePlateButton(row, L.T("Хаос"), new Vector2(280, 66), () =>
         {
             AppSettings.Mode = 1;
             RefreshSetup();
         }));
+        // «Разминка» — не третий режим, а переключатель: случайная расстановка для «Короны» или «Хаоса».
+        into.Add(UiKit.CreatePlateButton(row, L.T("Разминка"), new Vector2(280, 66), () =>
+        {
+            AppSettings.RandomSetup = !AppSettings.RandomSetup;
+            RefreshSetup();
+        }));
 
         var hint = UiKit.CreateText("ModeHint", parent, "", 22, new Color(0.75f, 0.8f, 0.75f, 1f));
-        UiKit.FitText(hint, 1100, 60);
+        UiKit.FitText(hint, 1100, 86);
         return hint;
     }
 

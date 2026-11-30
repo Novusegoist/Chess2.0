@@ -22,6 +22,9 @@ namespace Chess2.Core
         public double WhiteSeconds;
         public double BlackSeconds;
 
+        /// <summary>Партия со своей позиции (редактор): не идёт в статистику, рейтинг и достижения.</summary>
+        public bool Custom;
+
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         public string Serialize()
@@ -39,11 +42,11 @@ namespace Chess2.Core
             int B(bool v) => v ? 1 : 0;
 
             Line("version", Version);
-            Line("game", B(VsBot), (int)BotSide, (int)Difficulty, TimeMinutes);
+            Line("game", B(VsBot), (int)BotSide, (int)Difficulty, TimeMinutes, B(Custom));
             Line("clock", WhiteSeconds.ToString("R", Inv), BlackSeconds.ToString("R", Inv));
             Line("rules", (int)r.WinCondition, B(r.AbilitiesForAll), r.EmpowerMin, r.EmpowerMax, B(r.QueenMovesAsKnight),
                 B(r.EnablePierce), B(r.PierceThroughOwnPieces), B(r.TrojanKnight), (int)r.PawnPromotionFallback,
-                r.NoProgressDrawPlies);
+                r.NoProgressDrawPlies, B(r.RandomSetup));
             Line("state", (int)s.SideToMove, s.Ply, s.NoProgressPlies, (int)s.Result, (int)s.EndReason, s.Seed, s.NextId);
             if (s.LastMove is Move m)
                 Line("last", m.From, m.To, (int)m.Kind, m.Via);
@@ -97,6 +100,7 @@ namespace Chess2.Core
                             g.BotSide = (Side)I(2);
                             g.Difficulty = (BotDifficulty)I(3);
                             g.TimeMinutes = I(4);
+                            g.Custom = f.Length > 5 && Bo(5); // поле появилось позже
                             break;
                         case "clock":
                             g.WhiteSeconds = double.Parse(f[1], Inv);
@@ -113,6 +117,7 @@ namespace Chess2.Core
                             rules.TrojanKnight = Bo(8);
                             rules.PawnPromotionFallback = (PieceType)I(9);
                             rules.NoProgressDrawPlies = I(10);
+                            rules.RandomSetup = f.Length > 11 && Bo(11); // поле появилось позже
                             break;
                         case "state":
                             s.SideToMove = (Side)I(1);
