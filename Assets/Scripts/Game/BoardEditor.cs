@@ -115,7 +115,7 @@ public class BoardEditor : MonoBehaviour
         if (portrait)
         {
             palette.anchorMin = palette.anchorMax = palette.pivot = new Vector2(0.5f, 1);
-            palette.anchoredPosition = new Vector2(0, -985);
+            palette.anchoredPosition = new Vector2(0, -(GameManager.PortraitBoardBottom + 15));
             palette.sizeDelta = new Vector2(7 * (cell + gap), 2 * (cell + gap));
         }
         else
@@ -138,7 +138,7 @@ public class BoardEditor : MonoBehaviour
         {
             col.anchorMin = col.anchorMax = new Vector2(0.5f, 1);
             col.pivot = new Vector2(0.5f, 1);
-            col.anchoredPosition = new Vector2(0, -1225);
+            col.anchoredPosition = new Vector2(0, -(GameManager.PortraitBoardBottom + 15 + 2 * (cell + gap) + 16));
         }
         else
             col.anchoredPosition = new Vector2(-(400 + 40 + 150), 0);

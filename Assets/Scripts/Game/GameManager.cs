@@ -1890,31 +1890,64 @@ public class GameManager : MonoBehaviour
     /// Телефон, вертикальный экран (холст 1000 в ширину), сверху вниз:
     /// строка хода · часы соперника · доска · твои часы · подсказка · кнопки в ряд · панель (урок, чат, разбор).
     /// </summary>
+    /// <summary>Вертикальный экран: во сколько раз доска больше 800 (во всю ширину — до 960 из 1000).</summary>
+    public static float PortraitBoardScale { get; private set; } = 1f;
+
+    /// <summary>Вертикальный экран: на сколько весь блок партии опущен от верха (на высоких телефонах).</summary>
+    public static float PortraitTopMargin { get; private set; }
+
+    /// <summary>Вертикальный экран: нижний край доски от верха безопасной зоны (для редактора позиций).</summary>
+    public static float PortraitBoardBottom => PortraitTopMargin + 170 + 800 * PortraitBoardScale;
+
+    /// <summary>
+    /// Размер доски и отступ сверху под форму экрана. Холст телефона — 1000 в ширину, а высота зависит от
+    /// экрана: 1600 у 16:10, около 2200 у современных 9:20. На высоком экране доска растёт до ширины экрана,
+    /// а блок «часы · доска · часы · кнопки» опускается к середине — но внизу остаётся не меньше 420
+    /// под панели урока, чата и разбора.
+    /// </summary>
+    private static void ComputePortraitSizes()
+    {
+        Rect safe = Screen.safeArea;
+        float height = Screen.width > 0 ? 1000f * safe.height / Screen.width : 1600f;
+        float scale = Mathf.Clamp(1f + (height - 1600f) / 1500f, 1f, 1.2f);
+        float blockEnd = 1194f + 800f * (scale - 1f); // низ ряда кнопок без отступа
+        float free = height - blockEnd;
+        PortraitBoardScale = scale;
+        PortraitTopMargin = Mathf.Max(0f, Mathf.Min(free / 2f, free - 420f));
+    }
+
     private void ApplyPortraitLayout(RectTransform board, RectTransform pieces, RectTransform hint, RectTransform controls)
     {
+        ComputePortraitSizes();
+        float m = PortraitTopMargin;
+        float grow = 800f * (PortraitBoardScale - 1f); // насколько всё под доской сдвигается вниз
+
         void Top(RectTransform rt, float x, float fromTop)
         {
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1);
             rt.pivot = new Vector2(0.5f, 1);
-            rt.anchoredPosition = new Vector2(x, -fromTop);
+            rt.anchoredPosition = new Vector2(x, -(fromTop + m));
         }
 
         Top((RectTransform)mTopClock.transform, 0, 60);
         Top(board, 0, 170);
         Top(pieces, 0, 170);
-        Top((RectTransform)mBottomClock.transform, 0, 980);
+        // Доска и фигуры увеличиваются целиком (вместе с клетками, метками, огнём и эффектами);
+        // клики и перетаскивание считаются в координатах доски, поэтому от масштаба не зависят.
+        board.localScale = pieces.localScale = Vector3.one * PortraitBoardScale;
+        Top((RectTransform)mBottomClock.transform, 0, 980 + grow);
 
         hint.anchorMin = new Vector2(0, 1);
         hint.anchorMax = new Vector2(1, 1);
         hint.pivot = new Vector2(0.5f, 1);
-        hint.anchoredPosition = new Vector2(0, -1085);
+        hint.anchoredPosition = new Vector2(0, -(1085 + grow + m));
         hint.sizeDelta = new Vector2(-20, 40);
         mHintText.horizontalOverflow = HorizontalWrapMode.Wrap;
 
         // Кнопки рядом с партией — в один ряд под доской.
-        Top((RectTransform)mExplodeButton.transform, -310, 1130);
-        Top((RectTransform)mUndoButton.transform, 0, 1130);
-        Top((RectTransform)mHintButton.transform, 310, 1130);
+        Top((RectTransform)mExplodeButton.transform, -310, 1130 + grow);
+        Top((RectTransform)mUndoButton.transform, 0, 1130 + grow);
+        Top((RectTransform)mHintButton.transform, 310, 1130 + grow);
         foreach (RectTransform b in new[] { (RectTransform)mExplodeButton.transform, (RectTransform)mUndoButton.transform,
                      (RectTransform)mHintButton.transform })
             b.sizeDelta = new Vector2(290, 64);
@@ -1927,7 +1960,7 @@ public class GameManager : MonoBehaviour
         {
             var b = (RectTransform)controls.GetChild(i);
             b.sizeDelta = new Vector2(290, 64);
-            Top(b, (i % 3 - 1) * 310, 1130 + (i / 3) * 74);
+            Top(b, (i % 3 - 1) * 310, 1130 + grow + (i / 3) * 74);
         }
 
         // Панели урока, чата и разбора занимают всё, что осталось внизу.
@@ -1939,9 +1972,9 @@ public class GameManager : MonoBehaviour
             rt.offsetMin = new Vector2(20, 10);
             rt.offsetMax = new Vector2(-20, -fromTop);
         }
-        Fill((RectTransform)mLessonPanel.transform, 1205);
-        Fill((RectTransform)mChat.transform, 1205);
-        Fill((RectTransform)mReviewPanel.transform, 1280);
+        Fill((RectTransform)mLessonPanel.transform, 1205 + grow + m);
+        Fill((RectTransform)mChat.transform, 1205 + grow + m);
+        Fill((RectTransform)mReviewPanel.transform, 1280 + grow + m);
     }
 
     #endregion

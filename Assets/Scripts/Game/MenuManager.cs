@@ -821,6 +821,119 @@ public class MenuManager : MonoBehaviour
         mScreens[Screen.Achievements] = BuildAchievements();
         mScreens[Screen.History] = BuildHistory();
         mScreens[Screen.Leaders] = BuildLeaders();
+
+        // Телефон: экраны выбора партии — крупнее, во всю ширину высокого экрана.
+        foreach (Screen s in new[] { Screen.BotSetup, Screen.Players, Screen.LocalSetup, Screen.HostSetup, Screen.Join, Screen.JoinCode })
+            EnlargeForPortrait(mScreens[s]);
+    }
+
+    /// <summary>
+    /// Главное меню на вертикальном экране: столбик кнопок крупнее (насколько позволяет высота экрана),
+    /// заголовок над ним, «Статистика», «Задача дня» и «Своя позиция» — под ним.
+    /// Холст телефона 1000 в ширину, высота — от 1600 (16:10) до ~2200 (9:20).
+    /// </summary>
+    private static void LayoutMainPortrait(Text title, Text sub, RectTransform col, MenuButton stats, MenuButton daily, MenuButton editor)
+    {
+        Rect safe = UnityEngine.Screen.safeArea;
+        float height = UnityEngine.Screen.width > 0 ? 1000f * safe.height / UnityEngine.Screen.width : 1600f;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(col);
+        float baseHeight = Mathf.Max(1f, col.rect.height);
+        float scale = Mathf.Clamp((height - 750f) / baseHeight, 1f, 1.6f);
+        col.localScale = Vector3.one * scale;
+        float colHeight = baseHeight * scale;
+
+        const float center = -40f;
+        float colTop = center + colHeight / 2f;
+        Place(col, new Vector2(0.5f, 0.5f), new Vector2(0, center));
+        Place(title.transform, new Vector2(0.5f, 0.5f), new Vector2(0, colTop + 150));
+        Place(sub.transform, new Vector2(0.5f, 0.5f), new Vector2(0, colTop + 70));
+
+        float row1 = center - colHeight / 2f - 70f;
+        foreach (MenuButton b in new[] { stats, daily, editor })
+        {
+            ((RectTransform)b.transform).sizeDelta = new Vector2(300, 80);
+            if (b.Label != null)
+                b.Label.fontSize = Mathf.RoundToInt(b.Label.fontSize * 1.25f);
+        }
+        Place(stats.transform, new Vector2(0.5f, 0.5f), new Vector2(-165, row1));
+        Place(daily.transform, new Vector2(0.5f, 0.5f), new Vector2(165, row1));
+        Place(editor.transform, new Vector2(0.5f, 0.5f), new Vector2(0, row1 - 96));
+    }
+
+    /// <summary>
+    /// Вертикальный экран: экраны настройки собраны по меркам ПК (кнопки 66 в высоту, ряды по 3–4),
+    /// на высоком телефоне они мелкие и тонут в пустоте. Здесь колонка «Content» перестраивается:
+    /// ряд из 4 кнопок — сетка 2×2, из 2–3 — во всю ширину; кнопки высотой 100, текст крупнее,
+    /// отступы больше. На ПК ничего не меняется.
+    /// </summary>
+    private static void EnlargeForPortrait(GameObject screen)
+    {
+        if (!Platform.Portrait || screen == null)
+            return;
+        const float width = 940f, rowHeight = 100f, gap = 16f;
+
+        RectTransform content = null;
+        foreach (VerticalLayoutGroup v in screen.GetComponentsInChildren<VerticalLayoutGroup>(true))
+            if (v.name == "Content")
+            {
+                content = (RectTransform)v.transform;
+                v.spacing = Mathf.Max(18f, v.spacing * 1.8f);
+                break;
+            }
+        if (content == null)
+            return;
+
+        void BiggerLabel(MenuButton b)
+        {
+            if (b.Label != null)
+                b.Label.fontSize = Mathf.RoundToInt(b.Label.fontSize * 1.3f);
+        }
+
+        foreach (Transform child in content)
+        {
+            var rt = (RectTransform)child;
+            MenuButton[] buttons = child.GetComponentsInChildren<MenuButton>(true);
+            var row = child.GetComponent<HorizontalLayoutGroup>();
+            if (row != null && buttons.Length >= 2)
+            {
+                // Ряд кнопок → сетка во всю ширину.
+                int cols = buttons.Length == 4 ? 2 : buttons.Length;
+                DestroyImmediate(row);
+                var grid = child.gameObject.AddComponent<GridLayoutGroup>();
+                grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+                grid.constraintCount = cols;
+                grid.spacing = new Vector2(gap, gap);
+                grid.cellSize = new Vector2((width - (cols - 1) * gap) / cols, rowHeight);
+                grid.childAlignment = TextAnchor.MiddleCenter;
+                foreach (MenuButton b in buttons)
+                    BiggerLabel(b);
+                continue;
+            }
+            if (child.GetComponent<MenuButton>() != null)
+            {
+                // Одна кнопка в колонке (экран «Игра с игроками», «Вставить»).
+                rt.sizeDelta = new Vector2(Mathf.Min(860f, Mathf.Max(rt.sizeDelta.x * 1.5f, 400f)), Mathf.Max(rt.sizeDelta.y * 1.7f, 100f));
+                BiggerLabel(child.GetComponent<MenuButton>());
+                continue;
+            }
+            var input = child.GetComponent<InputField>();
+            if (input != null)
+            {
+                rt.sizeDelta = new Vector2(Mathf.Min(width, rt.sizeDelta.x * 1.3f), rt.sizeDelta.y * 1.3f);
+                foreach (Text t in child.GetComponentsInChildren<Text>(true))
+                    t.fontSize = Mathf.RoundToInt(t.fontSize * 1.3f);
+                continue;
+            }
+            var text = child.GetComponent<Text>();
+            if (text != null)
+            {
+                // Подписи («Сложность»), подсказки, ошибки — крупнее; строки переносятся.
+                text.fontSize = Mathf.RoundToInt(text.fontSize * 1.3f);
+                text.horizontalOverflow = HorizontalWrapMode.Wrap;
+                text.verticalOverflow = VerticalWrapMode.Overflow;
+                rt.sizeDelta = new Vector2(Mathf.Min(width, Mathf.Max(rt.sizeDelta.x, width)), rt.sizeDelta.y * 1.4f);
+            }
+        }
     }
 
     /// <summary>Кнопка «Меню» поверх доски во время партии.</summary>
@@ -893,6 +1006,9 @@ public class MenuManager : MonoBehaviour
             Place(editor.transform, new Vector2(0.5f, 0.5f), new Vector2(0, -600));
         else
             Place(editor.transform, new Vector2(0, 1), new Vector2(40 + 120, -216));
+
+        if (Platform.Portrait)
+            LayoutMainPortrait(title, sub, col, stats, mDailyButton, editor);
 
         // Номер версии — в левом нижнем углу (пригодится, когда игроки пишут об ошибках).
         var version = UiKit.CreateText("Version", root, "v" + Application.version, 18,
