@@ -452,3 +452,11 @@ Waiting for an opponent… The game starts as soon as someone searches with the 
 Too many requests to the service. Wait a bit and try again.
 The matchmaking service is unavailable. Check your internet and try again.
 Couldn't find an opponent: 
+Check for updates
+Update
+Download
+New version {0} is available
+Downloading the update… {0}%
+Couldn't download the update: 
+The update didn't download completely. Try again.
+Couldn't start the installer: 

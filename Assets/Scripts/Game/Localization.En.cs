@@ -459,5 +459,13 @@ public static partial class L
         { "Слишком много запросов к сервису. Подожди немного и попробуй снова.", "Too many requests to the service. Wait a bit and try again." },
         { "Сервис поиска соперника недоступен. Проверь интернет и попробуй ещё раз.", "The matchmaking service is unavailable. Check your internet and try again." },
         { "Не удалось найти соперника: ", "Couldn't find an opponent: " },
+        { "Проверять обновления", "Check for updates" },
+        { "Обновить", "Update" },
+        { "Скачать", "Download" },
+        { "Доступна новая версия {0}", "New version {0} is available" },
+        { "Скачиваем обновление… {0}%", "Downloading the update… {0}%" },
+        { "Не удалось скачать обновление: ", "Couldn't download the update: " },
+        { "Обновление скачалось не полностью. Попробуй ещё раз.", "The update didn't download completely. Try again." },
+        { "Не удалось запустить установщик: ", "Couldn't start the installer: " },
     };
 }

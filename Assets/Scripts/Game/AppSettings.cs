@@ -213,6 +213,13 @@ public static class AppSettings
         set => SetBool("vibration", value);
     }
 
+    /// <summary>ПК: при запуске проверять новую версию на GitHub (см. UpdateChecker).</summary>
+    public static bool CheckUpdates
+    {
+        get => GetBool("checkUpdates", true);
+        set => SetBool("checkUpdates", value);
+    }
+
     /// <summary>Подсказка под доской о том, что значат цвета меток.</summary>
     public static bool ShowHintText
     {

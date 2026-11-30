@@ -330,6 +330,8 @@ public class OptionsScreen
                 AppSettings.Vibration = v;
                 Haptics.Play(Haptics.Kind.Medium); // сразу почувствовать, как это
             }, L.T("Вкл"), L.T("Выкл"));
+        if (Platform.IsDesktop)
+            AddToggle(col, L.T("Проверять обновления"), () => AppSettings.CheckUpdates, v => AppSettings.CheckUpdates = v, L.T("Да"), L.T("Нет"));
         AddToggle(col, L.T("Подсказки под доской"), () => AppSettings.ShowHintText, v => AppSettings.ShowHintText = v, L.T("Вкл"), L.T("Выкл"));
 
         Note(col, L.T("Способности загоревшихся фигур (для новых партий):"));

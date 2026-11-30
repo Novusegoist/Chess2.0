@@ -64,6 +64,10 @@ public class MenuManager : MonoBehaviour
     private RelayTransport mRelayHost;    // комната по коду: ждём, пока Relay выдаст код
     private bool mCodeShown;
     private MenuButton mCopyCodeButton;
+    private GameObject mUpdateBar;        // «Доступна версия …» в главном меню (ПК)
+    private Text mUpdateText;
+    private MenuButton mUpdateButton;
+    private bool mUpdating;
     private InputField mCodeField;
     private Text mCodeError;
     private InputField mAddressField;
@@ -128,6 +132,8 @@ public class MenuManager : MonoBehaviour
         UiKit.EnsureEventSystem();
         BuildUi();
         Show(Screen.Main);
+        if (UpdateChecker.Supported && AppSettings.CheckUpdates)
+            StartCoroutine(UpdateChecker.Check(ShowUpdate));
         if (sReopenOptions)
         {
             // Язык сменили в опциях главного меню — возвращаемся туда же.
@@ -601,6 +607,38 @@ public class MenuManager : MonoBehaviour
 
     #endregion
 
+    #region Обновление ПК-версии
+
+    private void ShowUpdate(UpdateChecker.Release release)
+    {
+        if (mUpdateBar == null)
+            return;
+        mUpdateText.text = L.F("Доступна новая версия {0}", release.Version);
+        mUpdateButton.SetText(string.IsNullOrEmpty(release.InstallerUrl) ? L.T("Скачать") : L.T("Обновить"));
+        mUpdateBar.SetActive(true);
+    }
+
+    private void StartUpdate()
+    {
+        UpdateChecker.Release release = UpdateChecker.Available;
+        if (release == null || mUpdating)
+            return;
+        mUpdating = true;
+        mUpdateButton.gameObject.SetActive(string.IsNullOrEmpty(release.InstallerUrl)); // пока качаем — без кнопки
+        StartCoroutine(UpdateChecker.Install(release,
+            p => mUpdateText.text = L.F("Скачиваем обновление… {0}%", Mathf.RoundToInt(p * 100)),
+            e =>
+            {
+                mUpdateText.text = e;
+                mUpdateButton.gameObject.SetActive(true);
+                mUpdating = false;
+            }));
+        if (string.IsNullOrEmpty(release.InstallerUrl))
+            mUpdating = false; // открыли страницу в браузере
+    }
+
+    #endregion
+
     #region Случайный соперник (Unity Lobby + Relay)
 
     private void StartMatchmaking()
@@ -1025,6 +1063,16 @@ public class MenuManager : MonoBehaviour
 
         if (Platform.Portrait)
             LayoutMainPortrait(title, sub, col, stats, mDailyButton, editor);
+
+        // ПК: новая версия на GitHub — строка внизу по центру (появляется, когда проверка что-то нашла).
+        var bar = UiKit.CreateRow("Update", root, 18);
+        bar.anchorMin = bar.anchorMax = bar.pivot = new Vector2(0.5f, 0);
+        bar.anchoredPosition = new Vector2(0, 36);
+        mUpdateText = UiKit.CreateText("Text", bar, "", 26, new Color32(255, 215, 106, 255));
+        ((RectTransform)mUpdateText.transform).sizeDelta = new Vector2(520, 50);
+        mUpdateButton = UiKit.CreatePlateButton(bar, L.T("Обновить"), new Vector2(240, 60), StartUpdate, 28);
+        mUpdateBar = bar.gameObject;
+        mUpdateBar.SetActive(false);
 
         // Номер версии — в левом нижнем углу (пригодится, когда игроки пишут об ошибках).
         var version = UiKit.CreateText("Version", root, "v" + Application.version, 18,
