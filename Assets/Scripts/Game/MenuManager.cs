@@ -58,6 +58,9 @@ public class MenuManager : MonoBehaviour
     private Text mHostTitle;
     private bool mHostViaSteam;           // экран настроек хоста открыт для игры через Steam
     private bool mHostViaCode;            // … или для игры по коду (Unity Relay)
+    private bool mHostRandom;             // … или для поиска случайного соперника (Unity Lobby)
+    private Matchmaker mMatch;            // идёт поиск соперника
+    private NetSetup mMatchTemplate;
     private RelayTransport mRelayHost;    // комната по коду: ждём, пока Relay выдаст код
     private bool mCodeShown;
     private MenuButton mCopyCodeButton;
@@ -155,6 +158,7 @@ public class MenuManager : MonoBehaviour
             mGame.LessonMenuRequested -= OpenLessons;
             mGame.ReviewClosed -= OnReviewClosed;
         }
+        mMatch?.Cancel();
         mPendingNet?.Close();
         if (SteamService.Instance != null)
             SteamService.Instance.InviteAccepted -= JoinSteamLobby;
@@ -471,6 +475,11 @@ public class MenuManager : MonoBehaviour
             StartCodeHosting();
             return;
         }
+        if (mHostRandom)
+        {
+            StartMatchmaking();
+            return;
+        }
         AppSettings.Save();
         var template = new NetSetup
         {
@@ -546,6 +555,7 @@ public class MenuManager : MonoBehaviour
         }
         mHostViaSteam = true;
         mHostViaCode = false;
+        mHostRandom = false;
         mHostTitle.text = L.T("Игра с другом в Steam");
         Show(Screen.HostSetup);
     }
@@ -587,6 +597,51 @@ public class MenuManager : MonoBehaviour
         mWaitStatus.text = "";
         mWaitAction.gameObject.SetActive(false);
         Show(Screen.Waiting);
+    }
+
+    #endregion
+
+    #region Случайный соперник (Unity Lobby + Relay)
+
+    private void StartMatchmaking()
+    {
+        AppSettings.Save();
+        mPendingNet?.Close();
+        mPendingNet = null;
+        mMatch?.Cancel();
+        mMatchTemplate = TemplateFromSettings();
+        mMatchTemplate.HostColorChoice = 2; // цвет — случайно: соперник незнакомый
+        mMatch = Matchmaker.Start(mMatchTemplate);
+        mWaitAction.gameObject.SetActive(false);
+        mCopyCodeButton.gameObject.SetActive(false);
+        mWaitTitle.text = L.T("Поиск соперника");
+        string mode = AppSettings.Mode == 0 ? L.T("Корона") : L.T("Хаос");
+        if (AppSettings.RandomSetup)
+            mode += " + " + L.T("Разминка");
+        string time = AppSettings.TimeMinutes > 0 ? L.F("{0} мин", AppSettings.TimeMinutes) : L.T("Без времени");
+        mWaitText.text = L.F("Режим: {0}   ·   Время: {1}", mode, time) + "\n\n"
+                         + L.T("Подбираем игрока с такими же настройками. Цвет — случайный.\nПартия идёт в рейтинг.");
+        mWaitStatus.text = "";
+        Show(Screen.Waiting);
+    }
+
+    /// <summary>Каждый кадр, пока ищем: статус на экран; нашли — передаём соединение в NetMatch.</summary>
+    private void PollMatchmaking()
+    {
+        if (mMatch == null)
+            return;
+        mMatch.Tick();
+        if (mMatch.Error != null)
+        {
+            mWaitStatus.text = mMatch.Error;
+            mMatch = null;
+            return;
+        }
+        mWaitStatus.text = mMatch.StatusText ?? "";
+        if (mMatch.Transport == null)
+            return;
+        mPendingNet = NetMatch.Create(mMatch.Role, mMatch.Transport, mMatch.Role == NetRole.Host ? mMatchTemplate : null);
+        mMatch = null;
     }
 
     #endregion
@@ -678,6 +733,7 @@ public class MenuManager : MonoBehaviour
 
     private void PollPendingNet()
     {
+        PollMatchmaking();
         if (mPendingNet == null)
             return;
         ShowRelayCode();
@@ -712,6 +768,8 @@ public class MenuManager : MonoBehaviour
 
     private void CancelNet()
     {
+        mMatch?.Cancel();
+        mMatch = null;
         mPendingNet?.Close();
         mPendingNet = null;
         mRelayHost = null;
@@ -896,15 +954,25 @@ public class MenuManager : MonoBehaviour
         var root = ScreenRoot("Players", UiKit.Background);
         Title(root, L.T("Игра с игроками"), 64, new Vector2(0, -70));
 
-        var col = UiKit.CreateColumn("Content", root, 16);
-        Place(col, new Vector2(0.5f, 0.5f), new Vector2(0, 0));
-        var size = new Vector2(560, 72);
+        var col = UiKit.CreateColumn("Content", root, 12);
+        Place(col, new Vector2(0.5f, 0.5f), new Vector2(0, -10));
+        var size = new Vector2(560, 64);
+        // Случайный соперник онлайн (Unity Lobby + Relay).
+        UiKit.CreatePlateButton(col, L.T("Найти соперника"), size, () =>
+        {
+            mHostViaSteam = false;
+            mHostViaCode = false;
+            mHostRandom = true;
+            mHostTitle.text = L.T("Найти соперника");
+            Show(Screen.HostSetup);
+        }, 32);
         UiKit.CreatePlateButton(col, L.T("За одним компьютером"), size, () => Show(Screen.LocalSetup), 32);
         // По коду (Unity Relay) — из любого города, с телефона и ПК, ничего настраивать не нужно.
         UiKit.CreatePlateButton(col, L.T("Создать игру по коду"), size, () =>
         {
             mHostViaSteam = false;
             mHostViaCode = true;
+            mHostRandom = false;
             mHostTitle.text = L.T("Создать игру по коду");
             Show(Screen.HostSetup);
         }, 32);
@@ -920,6 +988,7 @@ public class MenuManager : MonoBehaviour
         {
             mHostViaSteam = false;
             mHostViaCode = false;
+            mHostRandom = false;
             mHostTitle.text = L.T("Создать игру по сети");
             Show(Screen.HostSetup);
         }, 32);

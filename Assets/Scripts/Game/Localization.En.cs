@@ -446,5 +446,18 @@ public static partial class L
         { "Игра с таким кодом не найдена. Проверь код или попроси друга создать игру заново.", "No game with this code. Check the code or ask your friend to create the game again." },
         { "Сервис игры по коду недоступен. Проверь интернет и попробуй ещё раз.", "The code-play service is unavailable. Check your internet and try again." },
         { "Соединение с соперником потеряно", "Connection to the opponent was lost" },
+        { "Найти соперника", "Find opponent" },
+        { "Поиск соперника", "Finding an opponent" },
+        { "{0} мин", "{0} min" },
+        { "Режим: {0}   ·   Время: {1}", "Mode: {0}   ·   Time: {1}" },
+        { "Подбираем игрока с такими же настройками. Цвет — случайный.\nПартия идёт в рейтинг.", "Looking for a player with the same settings. Colors are random.\nThe game counts for rating." },
+        { "Подключаемся к сервису…", "Connecting to the service…" },
+        { "Ищем соперника…", "Looking for an opponent…" },
+        { "Соперник найден, подключаемся…", "Opponent found, connecting…" },
+        { "Открываем комнату…", "Opening a room…" },
+        { "Ждём соперника… Как только кто-то начнёт поиск с такими же настройками, партия начнётся.", "Waiting for an opponent… The game starts as soon as someone searches with the same settings." },
+        { "Слишком много запросов к сервису. Подожди немного и попробуй снова.", "Too many requests to the service. Wait a bit and try again." },
+        { "Сервис поиска соперника недоступен. Проверь интернет и попробуй ещё раз.", "The matchmaking service is unavailable. Check your internet and try again." },
+        { "Не удалось найти соперника: ", "Couldn't find an opponent: " },
     };
 }

@@ -439,3 +439,16 @@ Couldn't connect. Try again.
 No game with this code. Check the code or ask your friend to create the game again.
 The code-play service is unavailable. Check your internet and try again.
 Connection to the opponent was lost
+Find opponent
+Finding an opponent
+{0} min
+Mode: {0}   ·   Time: {1}
+Looking for a player with the same settings. Colors are random.\nThe game counts for rating.
+Connecting to the service…
+Looking for an opponent…
+Opponent found, connecting…
+Opening a room…
+Waiting for an opponent… The game starts as soon as someone searches with the same settings.
+Too many requests to the service. Wait a bit and try again.
+The matchmaking service is unavailable. Check your internet and try again.
+Couldn't find an opponent: 

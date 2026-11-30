@@ -71,7 +71,8 @@ public sealed class RelayTransport : INetTransport
 
     #region Подключение
 
-    private static async Task SignIn()
+    /// <summary>Вход в сервисы Unity (анонимный, один раз за запуск).</summary>
+    internal static async Task SignIn()
     {
         if (UnityServices.State != ServicesInitializationState.Initialized)
             await UnityServices.InitializeAsync();
