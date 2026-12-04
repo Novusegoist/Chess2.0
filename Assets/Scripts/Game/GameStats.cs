@@ -50,6 +50,7 @@ public static class GameStats
                 PlayerPrefs.SetInt(Prefix + "bestStreak", streak);
         }
         PlayerPrefs.Save();
+        CloudProgress.MarkDirty();
     }
 
     /// <summary>Мы поставили мат чужому королю (он пал, армия загорелась) — против бота или по сети.</summary>
@@ -57,6 +58,7 @@ public static class GameStats
     {
         PlayerPrefs.SetInt(Prefix + "kingsFelled", KingsFelled + 1);
         PlayerPrefs.Save();
+        CloudProgress.MarkDirty();
     }
 
     public static void Reset()
@@ -71,6 +73,7 @@ public static class GameStats
         PlayerPrefs.DeleteKey(Prefix + "ratingPeak");
         PlayerPrefs.DeleteKey(Prefix + "ratedGames");
         PlayerPrefs.DeleteKey(Prefix + "ratingHistory");
+        CloudProgress.MarkReset(); // облако — тоже с нуля, иначе прогресс вернулся бы оттуда
         PlayerPrefs.Save();
     }
 
@@ -118,6 +121,7 @@ public static class GameStats
             history.RemoveRange(0, history.Count - HistoryLength);
         PlayerPrefs.SetString(Prefix + "ratingHistory", string.Join(",", history));
         PlayerPrefs.Save();
+        CloudProgress.MarkDirty();
         return delta;
     }
 

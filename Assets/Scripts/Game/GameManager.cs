@@ -1020,6 +1020,7 @@ public class GameManager : MonoBehaviour
             NetMatch.LocalRating = GameStats.Rating;
         }
         SteamLeaderboards.SyncAll(); // рейтинг и повергнутые короли — в таблицы лидеров Steam (только ПК)
+        GlobalLeaderboard.Submit();  // рейтинг — в общую таблицу (все платформы)
 
         // Достижения за победу (против бота и по сети).
         if (outcome != GameStats.Outcome.Win || row == GameStats.LocalRow)
@@ -1284,11 +1285,15 @@ public class GameManager : MonoBehaviour
         mBottomClock.Show(SideName(bottom), Clock.Remaining(bottom), ticking && State.SideToMove == bottom);
     }
 
+    /// <summary>Как подписан соперник по сети: его ник (если прислал) или «Соперник».</summary>
+    private string OpponentLabel() => string.IsNullOrEmpty(Net?.RemoteName) ? L.T("Соперник") : Net.RemoteName;
+
     private string SideName(Side side)
     {
         string color = side == Side.White ? L.T("Белые") : L.T("Чёрные");
         if (Net != null)
-            return side == LocalSide ? L.F("Ты · {0}", color.ToLowerInvariant()) : L.F("Соперник · {0}", color.ToLowerInvariant());
+            return side == LocalSide ? L.F("Ты · {0}", color.ToLowerInvariant())
+                : OpponentLabel() + " · " + color.ToLowerInvariant();
         if (!PlayVsBot)
             return color;
         return side == BotSide ? L.F("Бот · {0}", color.ToLowerInvariant()) : L.F("Ты · {0}", color.ToLowerInvariant());
@@ -1345,12 +1350,12 @@ public class GameManager : MonoBehaviour
                     break;
 
                 case NetEventKind.Chat:
-                    mChat?.AddText(L.T("Соперник"), false, e.Text);
+                    mChat?.AddText(OpponentLabel(), false, e.Text);
                     SoundManager.Play("chat", 0.8f, 0f);
                     break;
 
                 case NetEventKind.Emote:
-                    mChat?.AddEmote(L.T("Соперник"), false, e.Value, EmotePosition(LocalSide.Opponent()));
+                    mChat?.AddEmote(OpponentLabel(), false, e.Value, EmotePosition(LocalSide.Opponent()));
                     SoundManager.Play("emote", 0.8f);
                     break;
 

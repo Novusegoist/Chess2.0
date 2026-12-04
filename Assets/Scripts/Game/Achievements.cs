@@ -66,6 +66,7 @@ public static class Achievements
             return;
         PlayerPrefs.SetInt(Prefix + id, 1);
         PlayerPrefs.Save();
+        CloudProgress.MarkDirty();
         AchievementToast.Show(def);
         SteamAchievements.Report(id);  // ПК со Steam
         MobileAchievements.Report(id); // iOS — Game Center, Android — Google Play Games
@@ -76,6 +77,7 @@ public static class Achievements
     {
         int value = PlayerPrefs.GetInt(Prefix + "count." + key, 0) + amount;
         PlayerPrefs.SetInt(Prefix + "count." + key, value);
+        CloudProgress.MarkDirty();
         return value;
     }
 
@@ -85,6 +87,7 @@ public static class Achievements
             PlayerPrefs.DeleteKey(Prefix + d.Id);
         PlayerPrefs.DeleteKey(Prefix + "count.ghosts");
         PlayerPrefs.Save();
+        CloudProgress.MarkReset();
     }
 
     private static Def Find(string id)

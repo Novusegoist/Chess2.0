@@ -19,7 +19,7 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(GameManager))]
 public class MenuManager : MonoBehaviour
 {
-    private enum Screen { None, Main, BotSetup, Players, LocalSetup, HostSetup, Join, Waiting, Options, Pause, GameOver, Lessons, Stats, Achievements, History, Leaders, JoinCode }
+    private enum Screen { None, Main, BotSetup, Players, LocalSetup, HostSetup, Join, Waiting, Options, Pause, GameOver, Lessons, Stats, Achievements, History, Leaders, JoinCode, Account }
 
     private const float BigButtonHeight = 84f;
 
@@ -97,6 +97,7 @@ public class MenuManager : MonoBehaviour
     {
         L.Reload();
         NetMatch.LocalRating = GameStats.Rating; // сопернику по сети при подключении
+        NetMatch.LocalNameSource = () => Online.Nickname; // ник аккаунта (гость без ника — не отправляется)
         // Steam живёт отдельно от интерфейса: при смене языка интерфейс пересобирается, а Steam — нет.
         if (SteamService.Instance == null)
         {
@@ -133,6 +134,7 @@ public class MenuManager : MonoBehaviour
         BuildUi();
         Show(Screen.Main);
         MobileAchievements.Init(); // телефон: вход в Game Center / Google Play Games
+        _ = CloudProgress.Sync();  // прогресс из облака (тихо: без интернета — как раньше)
         if (UpdateChecker.Supported && AppSettings.CheckUpdates)
             StartCoroutine(UpdateChecker.Check(ShowUpdate));
         if (sReopenOptions)
@@ -167,13 +169,23 @@ public class MenuManager : MonoBehaviour
             mGame.ReviewClosed -= OnReviewClosed;
         }
         mMatch?.Cancel();
+        Online.Changed -= OnAccountChanged;
         mPendingNet?.Close();
         if (SteamService.Instance != null)
             SteamService.Instance.InviteAccepted -= JoinSteamLobby;
     }
 
+    void OnApplicationPause(bool paused)
+    {
+        if (paused)
+            CloudProgress.Flush(); // телефон уходит в фон — прогресс в облако сразу
+    }
+
+    void OnApplicationQuit() => CloudProgress.Flush();
+
     void Update()
     {
+        CloudProgress.Tick();
         PollPendingNet();
 #if UNITY_EDITOR
         ReloadIfOrientationChanged();
@@ -199,6 +211,7 @@ public class MenuManager : MonoBehaviour
             case Screen.Achievements:
             case Screen.History:
             case Screen.Leaders: Show(Screen.Stats); break;
+            case Screen.Account: Show(Screen.Main); break;
             case Screen.LocalSetup:
             case Screen.HostSetup:
             case Screen.Join:
@@ -249,8 +262,9 @@ public class MenuManager : MonoBehaviour
             RefreshHistory();
         if (screen == Screen.Leaders)
             RefreshLeaders();
-        if (screen == Screen.Stats && mLeadersButton != null)
-            mLeadersButton.gameObject.SetActive(SteamLeaderboards.Available);
+        if (screen == Screen.Account)
+            RefreshAccount(clearMessage: true);
+
     }
 
     private void StartBotGame()
@@ -609,6 +623,146 @@ public class MenuManager : MonoBehaviour
 
     #endregion
 
+    #region Аккаунт
+
+    private Text mAccountStatus, mAccountCloud, mAccountMessage;
+    private InputField mNickField;
+    private MenuButton mPlatformButton;
+    private bool mAccountBusy;
+
+    /// <summary>«Аккаунт»: ник, вход через аккаунт платформы, прогресс в облаке.</summary>
+    private GameObject BuildAccount()
+    {
+        var root = ScreenRoot("Account", UiKit.Background);
+        Title(root, L.T("Аккаунт"), 64, new Vector2(0, -50));
+
+        var col = UiKit.CreateColumn("Content", root, 14);
+        Place(col, new Vector2(0.5f, 0.5f), new Vector2(0, 20));
+
+        mAccountStatus = UiKit.CreateText("Status", col, "", 26, UiKit.TextLight);
+        UiKit.FitText(mAccountStatus, 1100, 80);
+
+        Label(col, L.T("Ник"));
+        mNickField = UiKit.CreateInputField(col, new Vector2(520, 72), L.T("от 3 до 20 знаков"), 32);
+        mNickField.characterLimit = 20;
+        UiKit.CreatePlateButton(col, L.T("Сохранить ник"), new Vector2(320, 64), SaveNickname, 28);
+
+        mPlatformButton = UiKit.CreatePlateButton(col, "", new Vector2(460, 72), SignInWithPlatform, 30);
+
+        UiKit.CreatePlateButton(col, L.T("Синхронизировать"), new Vector2(320, 64), SyncNow, 28);
+        mAccountCloud = UiKit.CreateText("Cloud", col, "", 22, new Color(0.75f, 0.8f, 0.85f, 1f));
+        UiKit.FitText(mAccountCloud, 1100, 40);
+
+        mAccountMessage = UiKit.CreateText("Message", col, "", 24, new Color32(255, 200, 120, 255));
+        UiKit.FitText(mAccountMessage, 1100, 70);
+
+        Online.Changed += OnAccountChanged;
+        BottomBar(root, () => Show(Screen.Main), null, null);
+        return root.gameObject;
+    }
+
+    private void OnAccountChanged()
+    {
+        if (this != null && mCurrent == Screen.Account)
+            RefreshAccount(clearMessage: false);
+    }
+
+    private void RefreshAccount(bool clearMessage)
+    {
+        if (clearMessage)
+        {
+            mAccountMessage.text = "";
+            mNickField.text = Online.Nickname;
+            if (!Online.SignedIn)
+                _ = SignInForAccount(); // гостевой вход (тихо), чтобы показать ник и облако
+        }
+
+        bool linked = Online.HasIdentity(PlatformAccounts.CurrentType);
+        mAccountStatus.text = !Online.SignedIn
+            ? L.T("Подключаемся к сервису…")
+            : linked
+                ? L.F("Вход через {0}. Прогресс общий на всех устройствах с этим аккаунтом.", PlatformAccounts.CurrentName)
+                : L.T("Гость: прогресс сохраняется в облаке, но только для этого устройства.\nВойди через аккаунт платформы, чтобы он был на всех устройствах.");
+
+        mPlatformButton.SetText(linked ? L.F("Вход через {0} ✓", PlatformAccounts.CurrentName)
+            : L.F("Войти через {0}", PlatformAccounts.CurrentName));
+
+        mAccountCloud.text = CloudProgress.Error
+                             ?? (CloudProgress.LastSync is DateTime t
+                                 ? L.F("Прогресс в облаке: {0:HH:mm}", t)
+                                 : L.T("Прогресс в облаке: ещё не синхронизирован"));
+    }
+
+    private async System.Threading.Tasks.Task SignInForAccount()
+    {
+        try
+        {
+            await Online.SignIn();
+        }
+        catch (Exception)
+        {
+            if (this != null)
+                mAccountMessage.text = L.T("Нет связи с сервисом. Проверь интернет.");
+        }
+        if (this != null)
+        {
+            mNickField.text = Online.Nickname;
+            RefreshAccount(clearMessage: false);
+        }
+    }
+
+    private async void SaveNickname()
+    {
+        if (mAccountBusy)
+            return;
+        mAccountBusy = true;
+        mAccountMessage.text = L.T("Сохраняем…");
+        string problem = await Online.SetNickname(mNickField.text);
+        mAccountBusy = false;
+        if (this == null)
+            return;
+        mAccountMessage.text = problem ?? L.T("Ник сохранён. Его видят соперники и таблица лидеров.");
+        mNickField.text = Online.Nickname;
+        GlobalLeaderboard.Submit();
+    }
+
+    private async void SignInWithPlatform()
+    {
+        if (mAccountBusy || Online.HasIdentity(PlatformAccounts.CurrentType))
+            return;
+        string unavailable = PlatformAccounts.Unavailable;
+        if (unavailable != null)
+        {
+            mAccountMessage.text = unavailable;
+            return;
+        }
+        mAccountBusy = true;
+        mAccountMessage.text = L.T("Входим…");
+        string problem = await PlatformAccounts.SignIn();
+        mAccountBusy = false;
+        if (this == null)
+            return;
+        mAccountMessage.text = problem ?? L.T("Готово: прогресс теперь привязан к аккаунту.");
+        mNickField.text = Online.Nickname;
+        RefreshAccount(clearMessage: false);
+    }
+
+    private async void SyncNow()
+    {
+        if (mAccountBusy)
+            return;
+        mAccountBusy = true;
+        mAccountMessage.text = L.T("Синхронизируем…");
+        await CloudProgress.Sync();
+        mAccountBusy = false;
+        if (this == null)
+            return;
+        mAccountMessage.text = CloudProgress.Error == null ? L.T("Готово.") : "";
+        RefreshAccount(clearMessage: false);
+    }
+
+    #endregion
+
     #region Обновление ПК-версии
 
     private void ShowUpdate(UpdateChecker.Release release)
@@ -861,9 +1015,10 @@ public class MenuManager : MonoBehaviour
         mScreens[Screen.Achievements] = BuildAchievements();
         mScreens[Screen.History] = BuildHistory();
         mScreens[Screen.Leaders] = BuildLeaders();
+        mScreens[Screen.Account] = BuildAccount();
 
         // Телефон: экраны выбора партии — крупнее, во всю ширину высокого экрана.
-        foreach (Screen s in new[] { Screen.BotSetup, Screen.Players, Screen.LocalSetup, Screen.HostSetup, Screen.Join, Screen.JoinCode })
+        foreach (Screen s in new[] { Screen.BotSetup, Screen.Players, Screen.LocalSetup, Screen.HostSetup, Screen.Join, Screen.JoinCode, Screen.Account })
             EnlargeForPortrait(mScreens[s]);
     }
 
@@ -888,7 +1043,8 @@ public class MenuManager : MonoBehaviour
     /// заголовок над ним, «Статистика», «Задача дня» и «Своя позиция» — под ним.
     /// Холст телефона 1000 в ширину, высота — от 1600 (16:10) до ~2200 (9:20).
     /// </summary>
-    private static void LayoutMainPortrait(Text title, Text sub, RectTransform col, MenuButton stats, MenuButton daily, MenuButton editor)
+    private static void LayoutMainPortrait(Text title, Text sub, RectTransform col, MenuButton stats, MenuButton daily,
+        MenuButton editor, MenuButton account)
     {
         Rect safe = UnityEngine.Screen.safeArea;
         float height = UnityEngine.Screen.width > 0 ? 1000f * safe.height / UnityEngine.Screen.width : 1600f;
@@ -905,7 +1061,7 @@ public class MenuManager : MonoBehaviour
         Place(sub.transform, new Vector2(0.5f, 0.5f), new Vector2(0, colTop + 70));
 
         float row1 = center - colHeight / 2f - 70f;
-        foreach (MenuButton b in new[] { stats, daily, editor })
+        foreach (MenuButton b in new[] { stats, daily, editor, account })
         {
             ((RectTransform)b.transform).sizeDelta = new Vector2(300, 80);
             if (b.Label != null)
@@ -913,7 +1069,8 @@ public class MenuManager : MonoBehaviour
         }
         Place(stats.transform, new Vector2(0.5f, 0.5f), new Vector2(-165, row1));
         Place(daily.transform, new Vector2(0.5f, 0.5f), new Vector2(165, row1));
-        Place(editor.transform, new Vector2(0.5f, 0.5f), new Vector2(0, row1 - 96));
+        Place(editor.transform, new Vector2(0.5f, 0.5f), new Vector2(-165, row1 - 96));
+        Place(account.transform, new Vector2(0.5f, 0.5f), new Vector2(165, row1 - 96));
     }
 
     /// <summary>
@@ -1063,8 +1220,12 @@ public class MenuManager : MonoBehaviour
         else
             Place(editor.transform, new Vector2(0, 1), new Vector2(40 + 120, -216));
 
+        // «Аккаунт»: ник, вход через Steam / Google / Game Center, прогресс в облаке.
+        var account = UiKit.CreatePlateButton(root, L.T("Аккаунт"), new Vector2(240, 64), () => Show(Screen.Account), 28);
+        Place(account.transform, new Vector2(0, 1), new Vector2(40 + 120, -292));
+
         if (Platform.Portrait)
-            LayoutMainPortrait(title, sub, col, stats, mDailyButton, editor);
+            LayoutMainPortrait(title, sub, col, stats, mDailyButton, editor, account);
 
         // ПК: новая версия на GitHub — строка внизу по центру (появляется, когда проверка что-то нашла).
         var bar = UiKit.CreateRow("Update", root, 18);
@@ -1386,7 +1547,7 @@ public class MenuManager : MonoBehaviour
         art.anchoredPosition = Platform.Portrait ? new Vector2(0, 150) : new Vector2(-175, 56); // на узком экране — над «Сбросить»
 
         // Таблицы лидеров Steam — только на ПК и только когда Steam запущен.
-        mLeadersButton = UiKit.CreatePlateButton(root, L.T("Лидеры Steam"), new Vector2(280, 64), () => Show(Screen.Leaders), 28);
+        mLeadersButton = UiKit.CreatePlateButton(root, L.T("Лидеры"), new Vector2(240, 64), () => Show(Screen.Leaders), 28);
         Place(mLeadersButton.transform, new Vector2(1, 1), new Vector2(-180, -64));
 
         var games = UiKit.CreatePlateButton(root, L.T("Прошлые партии"), new Vector2(320, 72), () => Show(Screen.History), 30);
@@ -1421,27 +1582,39 @@ public class MenuManager : MonoBehaviour
     private RectTransform mLeaderList;
     private Text mLeaderStatus;
     private List<LeaderRow> mLeaderRows = new List<LeaderRow>();
+    private bool mLeaderGlobal = true;
+    private MenuButton mLeaderGlobalTab;
+    private GameObject mLeaderTabsRow, mLeaderScopesRow;
 
     /// <summary>«Лидеры Steam»: три таблицы (рейтинг, серия задач, короли), весь мир или друзья.</summary>
     private GameObject BuildLeaders()
     {
         var root = ScreenRoot("Leaders", UiKit.Background);
-        Title(root, L.T("Лидеры Steam"), 64, new Vector2(0, -50));
+        Title(root, L.T("Лидеры"), 64, new Vector2(0, -50));
 
-        var tabs = UiKit.CreateRow("Boards", root, 16);
+        // Вкладки: «Все игроки» — общий рейтинг (Unity, все платформы); дальше — таблицы Steam (ПК со Steam).
+        var tabs = UiKit.CreateRow("Boards", root, 12);
         Place(tabs, new Vector2(0.5f, 1), new Vector2(0, -150));
-        string[] names = { L.T("Рейтинг"), L.T("Серия задач дня"), L.T("Королей повержено") };
+        mLeaderGlobalTab = UiKit.CreatePlateButton(tabs, L.T("Все игроки"), new Vector2(250, 60), () =>
+        {
+            mLeaderGlobal = true;
+            RefreshLeaders();
+        }, 26);
+        string[] names = { L.T("Steam: рейтинг"), L.T("Серия задач дня"), L.T("Королей повержено") };
         for (int i = 0; i < names.Length; i++)
         {
             var board = (SteamLeaderboards.Board)i;
-            mLeaderTabs.Add(UiKit.CreatePlateButton(tabs, names[i], new Vector2(300, 60), () =>
+            mLeaderTabs.Add(UiKit.CreatePlateButton(tabs, names[i], new Vector2(270, 60), () =>
             {
+                mLeaderGlobal = false;
                 mLeaderBoard = board;
                 RefreshLeaders();
-            }, 26));
+            }, 24));
         }
+        mLeaderTabsRow = tabs.gameObject;
 
         var scopes = UiKit.CreateRow("Scope", root, 16);
+        mLeaderScopesRow = scopes.gameObject;
         Place(scopes, new Vector2(0.5f, 1), new Vector2(0, -225));
         mLeaderScopes.Add(UiKit.CreatePlateButton(scopes, L.T("Весь мир"), new Vector2(220, 52), () =>
         {
@@ -1475,8 +1648,14 @@ public class MenuManager : MonoBehaviour
 
     private void RefreshLeaders()
     {
+        bool steam = SteamLeaderboards.Available;
+        if (!steam)
+            mLeaderGlobal = true;
+        mLeaderTabsRow.SetActive(steam); // без Steam вкладка одна — ряд не нужен
+        mLeaderGlobalTab.SetSelected(mLeaderGlobal);
         for (int i = 0; i < mLeaderTabs.Count; i++)
-            mLeaderTabs[i].SetSelected(i == (int)mLeaderBoard);
+            mLeaderTabs[i].SetSelected(!mLeaderGlobal && i == (int)mLeaderBoard);
+        mLeaderScopesRow.SetActive(!mLeaderGlobal); // «Весь мир / Друзья» — только у таблиц Steam
         mLeaderScopes[0].SetSelected(!mLeaderFriends);
         mLeaderScopes[1].SetSelected(mLeaderFriends);
 
@@ -1487,7 +1666,7 @@ public class MenuManager : MonoBehaviour
 
         // Ответ на старый запрос (успели переключить вкладку) пропускаем.
         int request = ++mLeaderRequest;
-        SteamLeaderboards.Download(mLeaderBoard, mLeaderFriends, (rows, error) =>
+        void Done(List<LeaderRow> rows, string error)
         {
             if (this == null || request != mLeaderRequest)
                 return;
@@ -1495,7 +1674,11 @@ public class MenuManager : MonoBehaviour
             DrawLeaderRows();
             mLeaderStatus.text = error ?? (rows.Count == 0 ? L.T("Пока никого. Сыграй партию — и ты будешь первым!") : "");
             mLeaderStatus.gameObject.SetActive(mLeaderStatus.text.Length > 0);
-        });
+        }
+        if (mLeaderGlobal)
+            GlobalLeaderboard.Download(Done);
+        else
+            SteamLeaderboards.Download(mLeaderBoard, mLeaderFriends, Done);
     }
 
     private void DrawLeaderRows()
@@ -1510,7 +1693,7 @@ public class MenuManager : MonoBehaviour
             Color c = row.IsMe ? (Color)new Color32(255, 215, 106, 255) : UiKit.TextLight;
 
             LeaderCell(card, "#" + row.Rank, 0, 120, TextAnchor.MiddleLeft, c);
-            LeaderCell(card, SteamLeaderboards.NameOf(row.SteamId), 120, card.sizeDelta.x - 300, TextAnchor.MiddleLeft, c);
+            LeaderCell(card, row.Name ?? SteamLeaderboards.NameOf(row.SteamId), 120, card.sizeDelta.x - 300, TextAnchor.MiddleLeft, c);
             LeaderCell(card, row.Score.ToString(), card.sizeDelta.x - 180, 160, TextAnchor.MiddleRight, c);
         }
     }

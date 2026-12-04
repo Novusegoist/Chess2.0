@@ -58,6 +58,7 @@ public static class DailyChallenge
         if (streak > BestStreak)
             PlayerPrefs.SetInt(Prefix + "best", streak);
         PlayerPrefs.Save();
+        CloudProgress.MarkDirty();
 
         Achievements.Unlock("daily_first");
         if (streak >= 7)

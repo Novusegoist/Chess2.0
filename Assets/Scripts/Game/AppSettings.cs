@@ -247,6 +247,7 @@ public static class AppSettings
     public static void MarkLessonDone(string id)
     {
         SetBool("lesson." + id, true);
+        CloudProgress.MarkDirty();
         Save();
     }
 

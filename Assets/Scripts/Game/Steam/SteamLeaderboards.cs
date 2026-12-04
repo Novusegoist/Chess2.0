@@ -17,6 +17,9 @@ public struct LeaderRow
     public ulong SteamId;
     public int Score;
     public bool IsMe;
+
+    /// <summary>Готовое имя (общая таблица Unity); null — имя Steam по SteamId.</summary>
+    public string Name;
 }
 
 /// <summary>

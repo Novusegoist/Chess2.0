@@ -460,3 +460,38 @@ Downloading the update… {0}%
 Couldn't download the update: 
 The update didn't download completely. Try again.
 Couldn't start the installer: 
+Leaders
+All players
+Steam: rating
+Leaderboard is unavailable. Check your internet and try again.
+Player
+A nickname can contain letters, digits, “_” and “-”.
+A nickname must be 3 to 20 characters.
+Couldn't save the nickname. Check your internet and try again.
+Google Play Games
+Steam is not running.
+Steam sign-in will work once the game has its own Steam AppID.
+Google Play Games sign-in will come with the Google Play version.
+Game Center sign-in will come with the App Store version.
+Account sign-in isn't available on this platform.
+The platform didn't respond. Try again.
+Couldn't sign in. Check your internet and try again.
+Couldn't sync progress. We'll try again later.
+Account
+Nickname
+3 to 20 characters
+Save nickname
+Sync now
+Signed in with {0}. Progress is shared on all devices with this account.
+Guest: progress is saved to the cloud, but only for this device.\nSign in with your platform account to have it on all devices.
+Signed in with {0} ✓
+Sign in with {0}
+Cloud progress: {0:HH:mm}
+Cloud progress: not synced yet
+No connection to the service. Check your internet.
+Saving…
+Nickname saved. Opponents and the leaderboard will see it.
+Signing in…
+Done: your progress is now tied to the account.
+Syncing…
+Done.

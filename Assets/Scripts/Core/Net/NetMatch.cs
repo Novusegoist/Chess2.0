@@ -143,6 +143,12 @@ namespace Chess2.Core.Net
         /// <summary>Рейтинг соперника; null — соперник его не прислал (старая версия игры).</summary>
         public int? RemoteRating { get; private set; }
 
+        /// <summary>Откуда взять свой ник (игра подставляет ник аккаунта); пусто — не отправляем.</summary>
+        public static Func<string> LocalNameSource { get; set; } = () => "";
+
+        /// <summary>Ник соперника; null — не прислал (гость или старая версия).</summary>
+        public string RemoteName { get; private set; }
+
         public bool InGame => Setup != null;
         public Side LocalSide => Role == NetRole.Host ? Setup.HostSide : Setup.HostSide.Opponent();
         public bool RemoteWantsRematch { get; private set; }
@@ -221,6 +227,9 @@ namespace Chess2.Core.Net
                 _lastReceived = Now; // отсчёт тишины — с момента подключения
                 Transport.Send("HELLO " + ProtocolVersion);
                 Transport.Send("RATING " + LocalRating.ToString(CultureInfo.InvariantCulture));
+                string name = LocalNameSource?.Invoke();
+                if (!string.IsNullOrEmpty(name))
+                    Transport.Send("NAME " + Uri.EscapeDataString(name)); // без пробелов — строка делится по ним
             }
 
             while (Transport.TryReceive(out string line))
@@ -407,6 +416,13 @@ namespace Chess2.Core.Net
                 case "BYE":
                     Transport.Close();
                     break;
+
+                case "NAME":
+                {
+                    string remote = Uri.UnescapeDataString(a[1]).Trim();
+                    RemoteName = remote.Length > 24 ? remote.Substring(0, 24) : remote;
+                    break;
+                }
 
                 case "RATING":
                     RemoteRating = Math.Max(Elo.Floor, Math.Min(4000, int.Parse(a[1], CultureInfo.InvariantCulture)));
